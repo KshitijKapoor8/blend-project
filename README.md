@@ -66,3 +66,26 @@ xcrun swiftc -target arm64-apple-macos26.0 -module-cache-path /tmp/blend-test-mo
   blend-project/Models/FeedItem.swift blend-project/Models/FriendConnection.swift Tests/FeedItemTests.swift -o /tmp/blend-feed-tests
 /tmp/blend-feed-tests
 ```
+
+## Weighted Blend scores
+
+New and updated ratings use a weighted average of category ratings:
+`sum(category rating × weight) / sum(weights)`, on the original 0–5 scale.
+The starting weights are product 40%, vibe 25%, service 15%, seating 10%,
+and location 10%. These are product defaults, not inferred user preferences;
+change `BlendScore.defaultWeights` to tune them. The pure scoring function
+also accepts custom weights for future personalized scoring.
+
+The Rate screen previews the weighted score and saves that same score (rounded
+to one decimal) with `scoreMethod: weightedAverage-v1` and `scoreWeights`.
+Existing ratings retain their previous score until edited and posted again.
+This adds category scoring, not a café recommendation or user matching system.
+Missing categories are excluded and remaining weights are normalized; explicit
+zero ratings count. Invalid ratings or weights and zero total weight return no score.
+
+Run the deterministic scoring checks:
+
+```sh
+xcrun swiftc blend-project/Models/BlendScore.swift Tests/BlendScoreTests.swift -o /tmp/blend-score-tests
+/tmp/blend-score-tests
+```
