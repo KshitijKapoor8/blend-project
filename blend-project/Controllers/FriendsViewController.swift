@@ -134,9 +134,50 @@ final class FriendsViewController: UIViewController, UITableViewDataSource, UITa
                 try await operation(self, user)
             } catch let error as FriendsError {
                 self.errorMessage = error.localizedDescription
+                if case .profileUnavailable = error {
+                    await self.promptForDiscoveryProfile(user: user)
+                }
             } catch {
                 self.errorMessage = "Couldn't update Friends. Check your connection and try again."
             }
+        }
+    }
+
+    private func promptForDiscoveryProfile(user: String) async {
+        do {
+            let profile = try await service.discoveryProfile(for: user)
+            guard Auth.auth().currentUser?.uid == user, presentedViewController == nil else { return }
+            let alert = UIAlertController(
+                title: "Complete your profile",
+                message: "Add your name and username to appear in friend search. These will be visible to signed-in Blend members.",
+                preferredStyle: .alert
+            )
+            alert.addTextField {
+                $0.placeholder = "Name"
+                $0.text = profile.name
+                $0.autocapitalizationType = .words
+            }
+            alert.addTextField {
+                $0.placeholder = "Username"
+                $0.text = profile.username
+                $0.autocapitalizationType = .none
+                $0.autocorrectionType = .no
+                $0.isEnabled = UsernameRegistry.key(for: profile.username) == nil
+            }
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            alert.addAction(UIAlertAction(title: "Save and enable", style: .default) { [weak self, weak alert] _ in
+                let name = alert?.textFields?[0].text ?? ""
+                let username = alert?.textFields?[1].text ?? ""
+                self?.perform { screen, uid in
+                    try await screen.service.completeDiscoveryProfile(name: name, username: username, for: uid)
+                    try await screen.service.setDiscoverable(true, for: uid)
+                    screen.matches = nil
+                    screen.overview = try await screen.service.overview(for: uid)
+                }
+            })
+            present(alert, animated: true)
+        } catch {
+            errorMessage = "Couldn't load your profile. Check your connection and try again."
         }
     }
 

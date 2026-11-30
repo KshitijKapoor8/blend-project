@@ -18,7 +18,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
     var shopName = "Epoch Coffee"
 
     // Firestore keys for each category, indexed by tag.
-    private let categoryKeys = ["product", "vibe", "service", "seating", "location"]
+    private let categoryKeys = BlendScore.categoryKeys
 
     private let db = Firestore.firestore()
     private let storage = Storage.storage()
@@ -83,16 +83,19 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
         commentTextView.isEditable = enabled
     }
 
-    private var averageScore: Double {
-        let total = ratingViews.reduce(0) { $0 + $1.rating }
-        return Double(total) / Double(ratingViews.count)
+    private var blendScore: Double {
+        var ratings: [String: Double] = [:]
+        for ratingView in ratingViews where categoryKeys.indices.contains(ratingView.tag) {
+            ratings[categoryKeys[ratingView.tag]] = Double(ratingView.rating)
+        }
+        return BlendScore.weightedAverage(ratings: ratings) ?? 0
     }
 
     private func updateScore() {
         for ratingView in ratingViews {
             ratingLabels.first { $0.tag == ratingView.tag }?.text = "\(ratingView.rating)/5"
         }
-        scoreLabel.text = String(format: "%.1f", averageScore)
+        scoreLabel.text = String(format: "%.1f", blendScore)
     }
 
     @IBAction func addPhotoTapped(_ sender: Any) {
@@ -189,7 +192,9 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
             "shopId": shopId,
             "shopName": shopName,
             "ratings": categories,
-            "score": (averageScore * 10).rounded() / 10,
+            "score": (blendScore * 10).rounded() / 10,
+            "scoreMethod": "weightedAverage-v1",
+            "scoreWeights": BlendScore.defaultWeights,
             "comment": commentTextView.text.trimmingCharacters(in: .whitespacesAndNewlines),
             "updatedAt": FieldValue.serverTimestamp()
         ]

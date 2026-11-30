@@ -48,8 +48,50 @@ final class FriendsService {
         guard let data = own.data(),
               let name = data["name"] as? String,
               let username = data["username"] as? String,
-              let key = data["usernameLower"] as? String else { throw FriendsError.profileUnavailable }
+              let key = data["usernameLower"] as? String,
+              !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              UsernameRegistry.key(for: username) == key else { throw FriendsError.profileUnavailable }
         try await entry.setData(["name": name, "username": username, "usernameLower": key])
+    }
+
+    func discoveryProfile(for user: String) async throws -> (name: String, username: String) {
+        let snapshot = try await db.collection("users").document(user).getDocument(source: .server)
+        let data = snapshot.data() ?? [:]
+        return (data["name"] as? String ?? "", data["username"] as? String ?? "")
+    }
+
+    /// Completes legacy profiles without replacing unrelated profile fields.
+    func completeDiscoveryProfile(name: String, username: String, for user: String) async throws {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let username = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let key = UsernameRegistry.key(for: username) else {
+            throw FriendsError.invalidProfile
+        }
+        let profile = db.collection("users").document(user)
+        let claim = UsernameRegistry.document(key)
+        _ = try await db.runTransaction { transaction, errorPointer in
+            do {
+                let current = try transaction.getDocument(profile)
+                let existing = try transaction.getDocument(claim)
+                // This is profile completion, not a username change flow.
+                if let old = current.data()?["username"] as? String,
+                   UsernameRegistry.key(for: old) != nil, old != username {
+                    throw FriendsError.profileChanged
+                }
+                if existing.exists, existing.data()?["uid"] as? String != user {
+                    throw FriendsError.usernameTaken
+                }
+                transaction.setData(["name": name, "username": username, "usernameLower": key],
+                                    forDocument: profile, merge: true)
+                if !existing.exists {
+                    transaction.setData(["uid": user], forDocument: claim)
+                }
+                return nil
+            } catch {
+                errorPointer?.pointee = error as NSError
+                return nil
+            }
+        }
     }
 
     func find(username: String, excluding user: String) async throws -> [FriendProfile] {
@@ -99,9 +141,15 @@ final class FriendsService {
 enum FriendsError: LocalizedError {
     case profileUnavailable
     case discoveryUnavailable
+    case invalidProfile
+    case usernameTaken
+    case profileChanged
 
     var errorDescription: String? {
         switch self {
+        case .invalidProfile: return "Enter a name and a username with 1–30 letters, numbers, or underscores."
+        case .usernameTaken: return "That username is already taken. Choose another username."
+        case .profileChanged: return "Your username has changed. Refresh Friends and try again."
         case .profileUnavailable: return "Your Blend profile is missing a name or username."
         case .discoveryUnavailable: return "Both members need to enable friend discovery before sending a request."
         }
