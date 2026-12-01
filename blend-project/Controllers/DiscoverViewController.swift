@@ -12,6 +12,14 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
     private let map = CafeMapView(frame: .zero)
     private let recenterButton = UIButton(type: .system)
     private let retryButton = UIButton(type: .system)
+    private let visitFilterButton = UIButton(type: .system)
+    private let clearFiltersButton = UIButton(type: .system)
+    private let filterNote = UILabel()
+    private var visitFilter = CafeVisitFilter.all
+    private var ratedShopIDs = Set<String>()
+    private var ratingsRequestID = UUID()
+    private var isSearching = false
+    private var searchError: String?
     private let service = CafeSearchService()
     private var area: CafeSearchArea?
     private var cafes: [NearbyCafe] = []
@@ -22,8 +30,8 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
     private var profileRadiusMiles: Double?
 
     private var visibleCafes: [NearbyCafe] {
-        let query = (searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return query.isEmpty ? cafes : cafes.filter { ($0.mapItem.name ?? "").localizedCaseInsensitiveContains(query) }
+        CafeResultFilter.apply(cafes, query: searchBar.text ?? "", visit: visitFilter,
+                               ratedShopIDs: ratedShopIDs)
     }
 
     override func viewDidLoad() {
@@ -68,6 +76,29 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         resultMode.accessibilityLabel = "Coffee shop results view"
         resultMode.addTarget(self, action: #selector(changeResultMode), for: .valueChanged)
         resultMode.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        visitFilterButton.showsMenuAsPrimaryAction = true
+        visitFilterButton.accessibilityIdentifier = "cafeVisitFilter"
+        visitFilterButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        updateFilterMenu()
+        filterNote.text = "Based on ratings saved on this device. Other ratings or visits may be missing."
+        filterNote.font = .preferredFont(forTextStyle: .footnote)
+        filterNote.adjustsFontForContentSizeCategory = true
+        filterNote.textColor = .blendMuted
+        filterNote.numberOfLines = 0
+        filterNote.isHidden = true
+        clearFiltersButton.setTitle("Clear filters", for: .normal)
+        clearFiltersButton.accessibilityIdentifier = "clearCafeFilters"
+        clearFiltersButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        clearFiltersButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        clearFiltersButton.setContentHuggingPriority(.required, for: .horizontal)
+        clearFiltersButton.addTarget(self, action: #selector(clearFilters), for: .touchUpInside)
+        clearFiltersButton.isEnabled = false
+        let filterRow = UIStackView(arrangedSubviews: [resultMode, visitFilterButton])
+        filterRow.spacing = 10
+        filterRow.distribution = .fillEqually
+        let countRow = UIStackView(arrangedSubviews: [statusLabel, clearFiltersButton])
+        countRow.spacing = 8
+        countRow.alignment = .center
         recenterButton.setTitle("Recenter search area", for: .normal)
         recenterButton.tintColor = .blendEspresso
         recenterButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
@@ -76,6 +107,7 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         map.clipsToBounds = true
         map.accessibilityIdentifier = "coffeeShopMap"
         map.onShowCafe = { [weak self] cafe in self?.showDetails(for: cafe) }
+        map.onShowCafeChoices = { [weak self] cafes in self?.chooseCafe(cafes) }
         let results = UIView()
         for child in [tableView, map] {
             child.translatesAutoresizingMaskIntoConstraints = false
@@ -87,7 +119,7 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
                 child.trailingAnchor.constraint(equalTo: results.trailingAnchor),
             ])
         }
-        let stack = UIStackView(arrangedSubviews: [header, searchBar, resultMode, nearLabel, statusLabel, retryButton, recenterButton, results])
+        let stack = UIStackView(arrangedSubviews: [header, searchBar, filterRow, filterNote, nearLabel, countRow, retryButton, recenterButton, results])
         stack.axis = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -115,6 +147,79 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         } else {
             showNoAreaState()
         }
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        loadCachedRatings()
+    }
+
+    private func loadCachedRatings() {
+        let request = UUID()
+        ratingsRequestID = request
+        ratedShopIDs = []
+        visitFilterButton.isEnabled = false
+        updateResults()
+        guard let uid = Auth.auth().currentUser?.uid else {
+            visitFilter = .all
+            updateFilterMenu()
+            updateResults()
+            return
+        }
+        // Never fall back to the server for these optional filters.
+        db.collection("ratings").whereField("userId", isEqualTo: uid).getDocuments(source: .cache) { [weak self] snapshot, error in
+            guard let self, self.ratingsRequestID == request, Auth.auth().currentUser?.uid == uid else { return }
+            guard let snapshot, error == nil else {
+                self.visitFilter = .all
+                self.updateFilterMenu()
+                self.visitFilterButton.accessibilityHint = "Saved ratings are unavailable on this device"
+                self.updateResults()
+                return
+            }
+            self.visitFilterButton.accessibilityHint = "Filters using ratings saved on this device"
+            self.ratedShopIDs = Set(snapshot.documents.compactMap {
+                guard $0.data()["userId"] as? String == uid else { return nil }
+                return $0.data()["shopId"] as? String
+            })
+            self.visitFilterButton.isEnabled = true
+            self.updateResults()
+        }
+    }
+
+    private func updateFilterMenu() {
+        visitFilterButton.setTitle(visitFilter.title + " ▾", for: .normal)
+        visitFilterButton.accessibilityLabel = "Rating filter: " + visitFilter.menuTitle
+        visitFilterButton.menu = UIMenu(children: CafeVisitFilter.allCases.map { filter in
+            UIAction(title: filter.menuTitle, state: filter == visitFilter ? .on : .off) { [weak self] _ in
+                guard let self else { return }
+                self.visitFilter = filter
+                self.updateFilterMenu()
+                self.updateResults()
+            }
+        })
+        filterNote.isHidden = visitFilter == .all
+    }
+
+    @objc private func clearFilters() {
+        searchBar.text = ""
+        visitFilter = .all
+        updateFilterMenu()
+        view.endEditing(true)
+        updateResults()
+    }
+
+    private func chooseCafe(_ cafes: [NearbyCafe]) {
+        let alert = UIAlertController(title: "Cafés at this location", message: "Choose a café to see its page.",
+                                      preferredStyle: .actionSheet)
+        for cafe in cafes {
+            alert.addAction(UIAlertAction(title: cafe.mapItem.name ?? "Coffee shop", style: .default) { [weak self] _ in
+                self?.showDetails(for: cafe)
+            })
+        }
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.popoverPresentationController?.sourceView = map
+        alert.popoverPresentationController?.sourceRect = CGRect(x: map.bounds.midX, y: map.bounds.midY, width: 1, height: 1)
+        present(alert, animated: true)
     }
 
     @objc private func editLocation() {
@@ -168,6 +273,8 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         let id = UUID()
         requestID = id
         cafes = []
+        isSearching = true
+        searchError = nil
         updateResultViews()
         statusLabel.text = "Finding coffee shops within \(area.radiusMiles.formatted()) miles…"
         retryButton.isHidden = true
@@ -177,23 +284,34 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
                 let results = try await self.service.cafes(in: area)
                 guard !Task.isCancelled, self.requestID == id else { return }
                 self.cafes = results
+                self.isSearching = false
                 self.updateResults()
             } catch {
                 guard !Task.isCancelled, self.requestID == id else { return }
-                self.statusLabel.text = "Couldn't load coffee shops. Check your connection and try again."
-                self.retryButton.isHidden = false
+                self.isSearching = false
+                self.searchError = "Couldn't load coffee shops. Check your connection and try again."
+                self.updateResults()
             }
         }
     }
 
     private func updateResults() {
         let count = visibleCafes.count
-        if cafes.isEmpty {
-            statusLabel.text = "No coffee shops found in this radius. Try another location or a larger radius."
+        let hasFilters = !(searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || visitFilter != .all
+        clearFiltersButton.isEnabled = hasFilters
+        retryButton.isHidden = searchError == nil
+        if area == nil {
+            showNoAreaState()
+        } else if isSearching, let area {
+            statusLabel.text = "Finding coffee shops within \(area.radiusMiles.formatted()) miles…"
+        } else if let searchError {
+            statusLabel.text = searchError
+        } else if cafes.isEmpty {
+            statusLabel.text = "0 cafés found in this radius. Try another location or a larger radius."
         } else if count == 0 {
-            statusLabel.text = "No coffee shops match your search in this radius."
+            statusLabel.text = "0 of \(cafes.count) cafés shown. Clear filters to see more."
         } else {
-            statusLabel.text = "\(count) coffee \(count == 1 ? "shop" : "shops") · nearest first"
+            statusLabel.text = "\(count) of \(cafes.count) cafés shown · nearest first"
         }
         updateResultViews()
     }
@@ -205,7 +323,7 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
 
     func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
         // Text search narrows only the cafes already inside the selected radius.
-        if area != nil, !cafes.isEmpty { updateResults() }
+        updateResults()
     }
 
     func searchBarSearchButtonClicked(_ searchBar: UISearchBar) { searchBar.resignFirstResponder() }
