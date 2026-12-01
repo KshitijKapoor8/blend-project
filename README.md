@@ -113,3 +113,11 @@ friends, feed, and other network features retain their existing Firebase usage.
 On a billing-enabled project that usage may still be charged. No billing-plan
 changes are made here. The checked-in Firestore rules preserve the production
 rules backed up before this redesign, including existing likes and shop totals.
+
+## Opening saved ratings
+
+Tap a café card under **Your Ratings** in Profile to open the full saved review:
+overall score, all five category scores, the complete comment, update date, and
+the photo if it is already cached on this device. The page receives the rating
+snapshot Profile already loaded; opening it starts no additional Firestore read
+or image download. The trash button remains a separate delete action.

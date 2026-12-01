@@ -199,9 +199,16 @@ class ProfileViewController: UIViewController {
         if let date = (rating["updatedAt"] as? Timestamp)?.dateValue() {
             lines.append((date.formatted(date: .abbreviated, time: .shortened), .blendMuted, 11, .regular))
         }
-        return makeCard(lines: lines) { [weak self] in
+        return makeCard(lines: lines, onDelete: { [weak self] in
             self?.confirmDelete(document, shopName: shopName)
-        }
+        }, onOpen: { [weak self] in
+            guard let self, let uid = Auth.auth().currentUser?.uid,
+                  rating["userId"] as? String == uid else { return }
+            let page = SavedRatingViewController(
+                rating: rating, updatedAt: (rating["updatedAt"] as? Timestamp)?.dateValue()
+            )
+            self.navigationController?.pushViewController(page, animated: true)
+        }, openLabel: "View your rating for \(shopName)")
     }
 
     private func confirmDelete(_ document: QueryDocumentSnapshot, shopName: String) {
@@ -236,7 +243,12 @@ class ProfileViewController: UIViewController {
         }
     }
 
-    private func makeCard(lines: [(String, UIColor, CGFloat, UIFont.Weight)], onDelete: (() -> Void)? = nil) -> UIView {
+    func makeCard(
+        lines: [(String, UIColor, CGFloat, UIFont.Weight)],
+        onDelete: (() -> Void)? = nil,
+        onOpen: (() -> Void)? = nil,
+        openLabel: String? = nil
+    ) -> UIView {
         let stack = UIStackView(arrangedSubviews: lines.map { text, color, size, weight in
             let label = UILabel()
             label.text = text
@@ -254,6 +266,33 @@ class ProfileViewController: UIViewController {
         card.cornerRadius = 12
         card.borderWidth = 1
         card.borderColor = .blendLine
+        var accessibleControls: [UIView] = []
+        if let onOpen {
+            let open = UIButton(type: .custom, primaryAction: UIAction { _ in onOpen() })
+            open.accessibilityLabel = openLabel
+            open.accessibilityValue = lines.dropFirst().map { $0.0 }.joined(separator: ", ")
+            open.accessibilityHint = "Opens your full saved review"
+            open.translatesAutoresizingMaskIntoConstraints = false
+            card.addSubview(open)
+            NSLayoutConstraint.activate([
+                open.topAnchor.constraint(equalTo: card.topAnchor),
+                open.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+                open.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+                open.trailingAnchor.constraint(equalTo: card.trailingAnchor)
+            ])
+            accessibleControls.append(open)
+            let disclosure = UIImageView(image: UIImage(systemName: "chevron.right"))
+            disclosure.tintColor = .blendMuted
+            disclosure.translatesAutoresizingMaskIntoConstraints = false
+            disclosure.accessibilityElementsHidden = true
+            card.addSubview(disclosure)
+            NSLayoutConstraint.activate([
+                disclosure.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -12),
+                disclosure.centerYAnchor.constraint(equalTo: card.centerYAnchor)
+            ])
+            stack.isUserInteractionEnabled = false
+            stack.accessibilityElementsHidden = true
+        }
         card.addSubview(stack)
         NSLayoutConstraint.activate([
             card.widthAnchor.constraint(equalToConstant: 230),
@@ -271,12 +310,16 @@ class ProfileViewController: UIViewController {
             trash.accessibilityLabel = "Delete rating"
             trash.translatesAutoresizingMaskIntoConstraints = false
             card.addSubview(trash)
+            accessibleControls.append(trash)
             NSLayoutConstraint.activate([
                 trash.topAnchor.constraint(equalTo: card.topAnchor, constant: 4),
                 trash.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -4),
                 trash.widthAnchor.constraint(equalToConstant: 36),
                 trash.heightAnchor.constraint(equalToConstant: 36)
             ])
+        }
+        if onOpen != nil {
+            card.accessibilityElements = accessibleControls
         }
         return card
     }
