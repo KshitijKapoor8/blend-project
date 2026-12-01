@@ -25,6 +25,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
     private var selectedPhoto: UIImage?
     private var loadedRatingUserID: String?
     private var isLoadingRating = false
+    private let sharePhotoSwitch = UISwitch()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -33,9 +34,29 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
         for ratingView in ratingViews {
             ratingView.onChange = { [weak self] _ in self?.updateScore() }
         }
+        configurePhotoSharing()
         updateScore()
         setRatingFieldsEnabled(false)
         loadExistingRating()
+    }
+
+    private func configurePhotoSharing() {
+        let label = UILabel()
+        label.text = "Share my rating photo on this café's community page"
+        label.font = .preferredFont(forTextStyle: .subheadline)
+        label.adjustsFontForContentSizeCategory = true
+        label.numberOfLines = 0
+        sharePhotoSwitch.accessibilityLabel = label.text
+        sharePhotoSwitch.isOn = false
+        let row = UIStackView(arrangedSubviews: [label, sharePhotoSwitch])
+        row.axis = .horizontal
+        row.spacing = 12
+        row.alignment = .center
+        // Insert after the comment field in the existing storyboard form.
+        if let stack = commentTextView.superview as? UIStackView,
+           let index = stack.arrangedSubviews.firstIndex(of: commentTextView) {
+            stack.insertArrangedSubview(row, at: index + 1)
+        }
     }
 
     private func loadExistingRating() {
@@ -70,6 +91,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
                 ratingView.rating = categories[key] ?? 0
             }
             self.commentTextView.text = data?["comment"] as? String ?? ""
+            self.sharePhotoSwitch.isOn = data?["sharePhotoWithCommunity"] as? Bool ?? false
             self.updateScore()
             self.loadedRatingUserID = uid
             self.setRatingFieldsEnabled(true)
@@ -81,6 +103,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
             ratingView.isUserInteractionEnabled = enabled
         }
         commentTextView.isEditable = enabled
+        sharePhotoSwitch.isEnabled = enabled
     }
 
     private var blendScore: Double {
@@ -195,6 +218,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
             "score": (blendScore * 10).rounded() / 10,
             "scoreMethod": "weightedAverage-v1",
             "scoreWeights": BlendScore.defaultWeights,
+            "sharePhotoWithCommunity": sharePhotoSwitch.isOn,
             "comment": commentTextView.text.trimmingCharacters(in: .whitespacesAndNewlines),
             "updatedAt": FieldValue.serverTimestamp()
         ]

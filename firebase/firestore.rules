@@ -46,6 +46,20 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
     }
 
+    // Public-within-Blend summaries and explicitly shared photos, maintained by Admin SDK.
+    match /cafeCommunity/{shopId} {
+      allow get: if signedIn();
+      allow write: if false;
+      match /photos/{photoId} {
+        allow get: if signedIn();
+        allow list: if signedIn() && request.query.limit <= 12;
+        allow write: if false;
+      }
+    }
+    match /communityContributions/{ratingId} {
+      allow read, write: if false;
+    }
+
     // Friends: opt-in directory and connections
     function directoryMatchesProfile(uid, data) {
       let profile = get(/databases/$(database)/documents/users/$(uid)).data;
