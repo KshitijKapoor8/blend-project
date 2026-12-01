@@ -17,12 +17,14 @@ final class CafeMapView: MKMapView, MKMapViewDelegate {
     }
 
     var onShowCafe: ((NearbyCafe) -> Void)?
+    var onShowCafeChoices: (([NearbyCafe]) -> Void)?
     private var boundary: MKCircle?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         delegate = self
         register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: "CafePin")
+        register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: "CafeCluster")
         pointOfInterestFilter = .excludingAll
         showsCompass = true
         isZoomEnabled = true
@@ -108,10 +110,26 @@ final class CafeMapView: MKMapView, MKMapViewDelegate {
     }
 
     func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView? {
+        if let cluster = annotation as? MKClusterAnnotation {
+            let marker = dequeueReusableAnnotationView(withIdentifier: "CafeCluster", for: cluster) as! MKMarkerAnnotationView
+            marker.markerTintColor = .blendMocha
+            marker.glyphImage = nil
+            marker.glyphText = "\(cluster.memberAnnotations.count)"
+            marker.displayPriority = .required
+            marker.clusteringIdentifier = nil
+            marker.canShowCallout = false
+            marker.titleVisibility = .hidden
+            marker.accessibilityLabel = "\(cluster.memberAnnotations.count) cafés"
+            marker.accessibilityHint = "Zooms in or shows the cafés at this location"
+            return marker
+        }
         guard annotation is CafePin else { return nil }
         let marker = dequeueReusableAnnotationView(withIdentifier: "CafePin", for: annotation) as! MKMarkerAnnotationView
-        // Keep nearby pins visible when the full search radius is on screen.
-        marker.displayPriority = .required
+        // Required-priority pins cannot participate in MapKit clustering.
+        marker.displayPriority = .defaultHigh
+        marker.clusteringIdentifier = "cafes"
+        marker.collisionMode = .circle
+        marker.glyphText = nil
         marker.markerTintColor = .blendEspresso
         marker.glyphImage = UIImage(systemName: "cup.and.saucer.fill")
         // Tapping a pin opens the shop's page directly, so no callout bubble.
@@ -122,6 +140,21 @@ final class CafeMapView: MKMapView, MKMapViewDelegate {
     }
 
     func mapView(_ mapView: MKMapView, didSelect annotation: any MKAnnotation) {
+        if let cluster = annotation as? MKClusterAnnotation {
+            deselectAnnotation(cluster, animated: false)
+            let pins = cluster.memberAnnotations.compactMap { $0 as? CafePin }
+            guard let first = pins.first else { return }
+            let origin = CLLocation(latitude: first.coordinate.latitude, longitude: first.coordinate.longitude)
+            let closeTogether = pins.allSatisfy {
+                origin.distance(from: CLLocation(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)) < 60
+            }
+            if closeTogether {
+                onShowCafeChoices?(pins.map(\.cafe).sorted { $0.distanceMeters < $1.distanceMeters })
+            } else {
+                showAnnotations(pins, animated: true)
+            }
+            return
+        }
         guard let pin = annotation as? CafePin else { return }
         // Deselect so tapping the same pin again after coming back still opens it.
         deselectAnnotation(annotation, animated: false)

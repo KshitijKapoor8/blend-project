@@ -121,3 +121,27 @@ overall score, all five category scores, the complete comment, update date, and
 the photo if it is already cached on this device. The page receives the rating
 snapshot Profile already loaded; opening it starts no additional Firestore read
 or image download. The trash button remains a separate delete action.
+
+## Discover map filters
+
+Discover groups overlapping café pins into numbered clusters. Tap a cluster to
+zoom in; cafés at nearly the same location appear in a chooser so each remains
+selectable. Individual pins still open the café page.
+
+The rating filter offers **All cafés**, **Rated**, and **Not saved**. It uses only
+the signed-in user's ratings already cached on this device; "Not saved" does not
+mean the person has never visited or rated that café elsewhere. Filtering starts
+no additional Firebase server reads. Returning from a rating page refreshes the
+cached classification. The name search combines with the rating filter, and the
+list and map use the same results. The count shows filtered versus returned
+cafés within the selected radius. **Clear filters** clears the name/rating filters
+and keeps the current location and radius.
+
+Run the deterministic filter checks with the macOS 26 SDK:
+
+```sh
+xcrun swiftc -target arm64-apple-macos26.0 -module-cache-path /tmp/blend-filter-modules \
+  blend-project/Models/CafeSearch.swift blend-project/Models/CafeResultFilter.swift \
+  Tests/CafeResultFilterTests.swift -o /tmp/blend-filter-tests
+/tmp/blend-filter-tests
+```

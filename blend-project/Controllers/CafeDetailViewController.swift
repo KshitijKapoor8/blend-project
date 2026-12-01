@@ -22,15 +22,7 @@ final class CafeDetailViewController: UIViewController {
 
     /// Stable id used in the "<uid>_<shopId>" rating document id.
     static func shopId(for item: MKMapItem) -> String {
-        let raw: String
-        if let identifier = item.identifier?.rawValue, !identifier.isEmpty {
-            raw = identifier
-        } else {
-            let coordinate = item.location.coordinate
-            raw = String(format: "%@-%.5f-%.5f", item.name ?? "shop", coordinate.latitude, coordinate.longitude)
-        }
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-"))
-        return String(raw.unicodeScalars.map { allowed.contains($0) ? Character($0) : "-" })
+        CafeIdentity.shopID(for: item)
     }
 
     private var shopName: String { cafe.mapItem.name ?? "Coffee shop" }
