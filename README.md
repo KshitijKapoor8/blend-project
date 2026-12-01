@@ -89,3 +89,27 @@ Run the deterministic scoring checks:
 xcrun swiftc blend-project/Models/BlendScore.swift Tests/BlendScoreTests.swift -o /tmp/blend-score-tests
 /tmp/blend-score-tests
 ```
+
+## Café notes: no new backend services
+
+The café page uses Blend's café-journal styling and a five-category personal rating
+profile. Opening the page reads the signed-in user's rating from Firestore's local
+cache only, with no server fallback. It displays a saved photo only when the image
+is already present in the device's URL cache; it never downloads photos.
+Unavailable data is labeled as not saved on this device, not as an unrated café.
+
+**More place details** opens Apple's native place sheet. Apple controls the
+available business information. The map, directions, and existing contact actions
+continue to use MapKit and system apps. No third-party places API key is required.
+
+The previously proposed global average, public photo gallery, Cloud Function,
+backfill, and related deployment configuration have been removed. This feature
+requires no Firebase deployment and introduces no function, summary-listener,
+photo-download, or backfill costs. Previously stored ratings and photos are not
+modified or made public.
+
+This is not a project-wide spending cap. Existing sign-in, rating posts, uploads,
+friends, feed, and other network features retain their existing Firebase usage.
+On a billing-enabled project that usage may still be charged. No billing-plan
+changes are made here. The checked-in Firestore rules preserve the production
+rules backed up before this redesign, including existing likes and shop totals.

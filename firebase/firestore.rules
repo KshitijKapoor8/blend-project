@@ -12,7 +12,7 @@ service cloud.firestore {
     }
 
     // Usernames: one document per lowercased username, so sign-up can check uniqueness
-    // without reading other users' profiles. Existing names can't be overwritten (that would be an update).
+    // without reading other users' profiles.
     match /usernames/{name} {
       allow get: if signedIn();
       allow create: if signedIn()
@@ -30,20 +30,117 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/friendConnections/$(id)).data.status == 'accepted';
     }
 
+    function onlyOwnLikeChanged(before, after) {
+      let me = [request.auth.uid].toSet();
+      return after is list && after.size() == after.toSet().size()
+        && (after.toSet() == before.toSet().union(me) || after.toSet() == before.toSet().difference(me));
+    }
+
+    function ownsRating(ratingId) {
+      return resource.data.userId == request.auth.uid || ratingId.matches('^' + request.auth.uid + '_.*$');
+    }
+
+    // A rating with inSummary: true is included in its shop's totals (shops/{shopId}).
+    function inSummary(data) {
+      return data.get('inSummary', false) == true;
+    }
+
+    function summaryContributionChanged(before, after) {
+      return inSummary(before) != inSummary(after) || (inSummary(after) && after.ratings != before.ratings);
+    }
+
+    // The shop's totals are written in the same batch. shops/{shopId} checks the amounts.
+    function shopTotalsWritten(shopId) {
+      let shop = /databases/$(database)/documents/shops/$(shopId);
+      return existsAfter(shop) && (!exists(shop) || getAfter(shop).data != get(shop).data);
+    }
+
     match /ratings/{ratingId} {
-      // Owner can read, update and delete. The id check covers reading a rating that doesn't exist yet.
-      allow get, update, delete: if signedIn() &&
-        (resource.data.userId == request.auth.uid || ratingId.matches('^' + request.auth.uid + '_.*$'));
+      // Owner can read. The id check covers reading a rating that doesn't exist yet.
+      allow get: if signedIn() && ownsRating(ratingId);
+
+      // Owner can update and delete; changing what a counted rating adds to its shop's totals must update them too.
+      allow update: if signedIn() && ownsRating(ratingId)
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.get('shopId', '') == resource.data.get('shopId', '')
+        && (!summaryContributionChanged(resource.data, request.resource.data)
+            || shopTotalsWritten(resource.data.shopId));
+      allow delete: if signedIn() && ownsRating(ratingId)
+        && (!inSummary(resource.data) || shopTotalsWritten(resource.data.shopId));
 
       // Friends can read each other's ratings (Feed).
       allow get: if signedIn() && acceptedFriend(resource.data.userId);
+
+      // Friends can like and unlike: add or remove only their own uid in likedBy, nothing else.
+      allow update: if signedIn() && acceptedFriend(resource.data.userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy'])
+        && onlyOwnLikeChanged(resource.data.get('likedBy', []), request.resource.data.likedBy);
 
       // Lists only of your own ratings (Profile) or accepted friends' ratings (Feed).
       allow list: if signedIn() &&
         (resource.data.userId == request.auth.uid || acceptedFriend(resource.data.userId));
 
-      // Allow creation if the user sets their own userId
-      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      // Create your own rating at "<your uid>_<shopId>"; a counted rating must add itself to the shop's totals.
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid
+        && request.resource.data.shopId is string
+        && ratingId == request.auth.uid + '_' + request.resource.data.shopId
+        && (!inSummary(request.resource.data) || shopTotalsWritten(request.resource.data.shopId));
+    }
+
+    // Shop totals: running sums of every counted rating. The shop page can show averages
+    // without reading other people's ratings.
+    function myRating(shopId) {
+      return /databases/$(database)/documents/ratings/$(request.auth.uid + '_' + shopId);
+    }
+
+    function countedBefore(shopId) {
+      return exists(myRating(shopId)) && inSummary(get(myRating(shopId)).data);
+    }
+
+    function countedAfter(shopId) {
+      return existsAfter(myRating(shopId)) && inSummary(getAfter(myRating(shopId)).data);
+    }
+
+    function oldTotal(field, category) {
+      return resource == null ? 0 : resource.data[field][category];
+    }
+
+    // sums: total stars. counts: ratings that gave the category 1-5 stars (0 means not rated).
+    // before/after: the writer's counted stars for this shop ({} when not counted).
+    function categoryTotalsMatch(before, after, category) {
+      let was = before.get(category, 0);
+      let now = after.get(category, 0);
+      return now is int && now >= 0 && now <= 5
+        && request.resource.data.sums[category] == oldTotal('sums', category) + now - was
+        && request.resource.data.counts[category]
+          == oldTotal('counts', category) + (now > 0 ? 1 : 0) - (was > 0 ? 1 : 0);
+    }
+
+    function totalsMatch(data, before, after, counted) {
+      return data.count == (resource == null ? 0 : resource.data.count) + counted
+        && categoryTotalsMatch(before, after, 'product')
+        && categoryTotalsMatch(before, after, 'vibe')
+        && categoryTotalsMatch(before, after, 'service')
+        && categoryTotalsMatch(before, after, 'seating')
+        && categoryTotalsMatch(before, after, 'location');
+    }
+
+    function shopTotalsMatchRating(shopId) {
+      let data = request.resource.data;
+      let categories = ['product', 'vibe', 'service', 'seating', 'location'];
+      let wasCounted = countedBefore(shopId);
+      let isCounted = countedAfter(shopId);
+      return data.keys().hasOnly(['count', 'sums', 'counts'])
+        && data.sums.keys().hasOnly(categories) && data.counts.keys().hasOnly(categories)
+        && totalsMatch(data,
+          wasCounted ? get(myRating(shopId)).data.ratings : {},
+          isCounted ? getAfter(myRating(shopId)).data.ratings : {},
+          (isCounted ? 1 : 0) - (wasCounted ? 1 : 0));
+    }
+
+    match /shops/{shopId} {
+      allow get: if signedIn();
+      allow create, update: if signedIn() && shopTotalsMatchRating(shopId);
     }
 
     // Friends: opt-in directory and connections
