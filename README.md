@@ -90,61 +90,26 @@ xcrun swiftc blend-project/Models/BlendScore.swift Tests/BlendScoreTests.swift -
 /tmp/blend-score-tests
 ```
 
-## Café community details
+## Café notes: no new backend services
 
-The café page separates **Your rating** from **Blend community**, which shows the
-average of members' saved overall scores and the number of contributing ratings.
-It refreshes via snapshot listeners while the page is visible. **More place details**
-opens Apple's native place sheet using the selected map item; Apple controls which
-business information is available.
+The café page uses Blend's café-journal styling and a five-category personal rating
+profile. Opening the page reads the signed-in user's rating from Firestore's local
+cache only, with no server fallback. It displays a saved photo only when the image
+is already present in the device's URL cache; it never downloads photos.
+Unavailable data is labeled as not saved on this device, not as an unrated café.
 
-A horizontal gallery shows up to 12 recently updated photos explicitly shared by
-Blend members. The Rate form includes an off-by-default **Share my rating photo**
-switch. Existing photos are not opted in automatically. Turning sharing off or
-deleting a rating removes its gallery entry when the backend processes the write.
-Download links already shared with other people are not revoked by this switch.
+**More place details** opens Apple's native place sheet. Apple controls the
+available business information. The map, directions, and existing contact actions
+continue to use MapKit and system apps. No third-party places API key is required.
 
-### Backend activation
+The previously proposed global average, public photo gallery, Cloud Function,
+backfill, and related deployment configuration have been removed. This feature
+requires no Firebase deployment and introduces no function, summary-listener,
+photo-download, or backfill costs. Previously stored ratings and photos are not
+modified or made public.
 
-The app reads only the public-within-Blend projection at
-`cafeCommunity/{shopId}` and its `photos` subcollection. Raw ratings retain their
-existing owner/friend permissions. Clients cannot write summaries or photos.
-A Firestore-triggered Admin function maintains totals and a private
-`communityContributions` ledger transactionally; repeated events are safe and
-always use the latest rating. The summary updates asynchronously after a post.
-
-The function and new rules must be deployed before the community sections work
-in a real Firebase project. No external places API key is needed. Functions
-deployment requires a billing-enabled Firebase project and permission to deploy.
-Review the complete rules against the deployed version before publishing them.
-
-From `firebase/`, using your intended Firebase project ID:
-
-```sh
-cd functions
-npm ci
-cd ..
-firebase deploy --project YOUR_PROJECT_ID --only functions:community,firestore:rules
-```
-
-After deployment, seed the summary from existing ratings with Admin credentials.
-Set `GOOGLE_CLOUD_PROJECT` to the intended project and `FIREBASE_CONFIG` to a JSON
-object containing its `projectId` and `storageBucket`, then run
-`node functions/backfill.js`. The script is paginated, repeatable, and does not
-modify source ratings or opt any photos into sharing.
-
-### Community checks
-
-```sh
-cd firebase/functions
-npm ci
-npm test
-```
-
-The pure scoring/projection tests run without Firebase access. The integration
-test `sync.test.js` runs only when `FIRESTORE_EMULATOR_HOST` is set. To run it
-together with `firebase/community.rules.test.mjs`, use a local Firestore emulator,
-install the same rules-test dependencies documented above, and use
-`node --test --test-concurrency=1` so their demo-project fixtures run sequentially.
-Always use a demo project for these tests; the integration test clears its
-community-summary and contribution collections.
+This is not a project-wide spending cap. Existing sign-in, rating posts, uploads,
+friends, feed, and other network features retain their existing Firebase usage.
+On a billing-enabled project that usage may still be charged. No billing-plan
+changes are made here. The checked-in Firestore rules preserve the production
+rules backed up before this redesign, including existing likes and shop totals.

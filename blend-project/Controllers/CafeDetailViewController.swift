@@ -8,9 +8,7 @@ final class CafeDetailViewController: UIViewController {
     private let cafe: NearbyCafe
     private let db = Firestore.firestore()
     private let ratingLabel = UILabel()
-    private let communityLabel = UILabel()
-    private let communityPhotos = SharedCafePhotosView()
-    private var communityListeners: [ListenerRegistration] = []
+    private let savedPhoto = UIImageView()
     private let rateButton = UIButton(type: .system)
     private var hasRating = false
     private var categoryRows: [String: (UILabel, UIProgressView)] = [:]
@@ -139,16 +137,21 @@ final class CafeDetailViewController: UIViewController {
         rateButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
         rateButton.addTarget(self, action: #selector(rateTapped), for: .touchUpInside)
 
-        communityLabel.font = .preferredFont(forTextStyle: .body)
-        communityLabel.adjustsFontForContentSizeCategory = true
-        communityLabel.textColor = .blendInk
-        communityLabel.numberOfLines = 0
-        let photosHeading = UILabel()
-        photosHeading.text = "Through the community’s lens"
-        photosHeading.font = .preferredFont(forTextStyle: .headline)
-        photosHeading.adjustsFontForContentSizeCategory = true
-        photosHeading.numberOfLines = 0
-        photosHeading.accessibilityTraits = .header
+        savedPhoto.contentMode = .scaleAspectFill
+        savedPhoto.clipsToBounds = true
+        savedPhoto.layer.cornerRadius = 12
+        savedPhoto.isAccessibilityElement = true
+        savedPhoto.accessibilityLabel = "Your saved café photo"
+        savedPhoto.isHidden = true
+        let photoHeight = savedPhoto.heightAnchor.constraint(equalToConstant: 180)
+        photoHeight.priority = .defaultHigh
+        photoHeight.isActive = true
+        let localNote = UILabel()
+        localNote.text = "Your rating and photo are shown from this device’s saved data."
+        localNote.font = .preferredFont(forTextStyle: .footnote)
+        localNote.adjustsFontForContentSizeCategory = true
+        localNote.textColor = .blendMuted
+        localNote.numberOfLines = 0
         let moreDetails = secondaryButton("More place details", symbol: "info.circle",
                                           action: #selector(placeDetailsTapped))
         let directions = secondaryButton("Walking directions", symbol: "figure.walk", action: #selector(directionsTapped))
@@ -163,26 +166,13 @@ final class CafeDetailViewController: UIViewController {
 
         personal.addArrangedSubview(rateButton)
         let personalCard = card(personal, background: .blendCard)
-        let community = UIStackView(arrangedSubviews: [sectionHeading("Around the Blend community"), communityLabel])
-        community.axis = .vertical
-        community.spacing = 8
-        let communityCard = card(community, background: .blendLatte.withAlphaComponent(0.45))
-        let photosCaption = UILabel()
-        photosCaption.text = "Café moments shared by Blend members"
-        photosCaption.font = .preferredFont(forTextStyle: .subheadline)
-        photosCaption.adjustsFontForContentSizeCategory = true
-        photosCaption.textColor = .blendMuted
-        photosCaption.numberOfLines = 0
-        let photoSection = UIStackView(arrangedSubviews: [photosHeading, photosCaption, communityPhotos])
-        photoSection.axis = .vertical
-        photoSection.spacing = 10
-        // Keep logistics below the café's personal and community story.
+        // Keep logistics below the café's personal notes.
         actions.removeFirst()
         let visit = UIStackView(arrangedSubviews: [sectionHeading("Plan your visit"), preview] + actions)
         visit.axis = .vertical
         visit.spacing = 10
         let stack = UIStackView(arrangedSubviews: [back, identity, title, details, personalCard,
-                                                  communityCard, photoSection, card(visit, background: .blendCard)])
+                                                  savedPhoto, localNote, card(visit, background: .blendCard)])
         stack.axis = .vertical
         stack.spacing = 20
         stack.setCustomSpacing(8, after: back)
@@ -211,13 +201,6 @@ final class CafeDetailViewController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         loadOwnRating() // Refreshes after returning from the Rate screen.
-        observeCommunity()
-    }
-
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        communityListeners.forEach { $0.remove() }
-        communityListeners.removeAll()
     }
 
     private func secondaryButton(_ title: String, symbol: String, action: Selector) -> UIButton {
@@ -276,6 +259,8 @@ final class CafeDetailViewController: UIViewController {
     private func loadOwnRating() {
         hasRating = false
         updateCategoryProfile([:])
+        savedPhoto.image = nil
+        savedPhoto.isHidden = true
         rateButton.configuration?.title = "Rate this shop"
         guard let uid = Auth.auth().currentUser?.uid else {
             ratingLabel.text = "Your rating: Sign in to rate this café"
@@ -283,64 +268,24 @@ final class CafeDetailViewController: UIViewController {
         }
         ratingLabel.text = "Your rating: Loading…"
         let id = "\(uid)_\(Self.shopId(for: cafe.mapItem))"
-        db.collection("ratings").document(id).getDocument { [weak self] snapshot, error in
+        // Cache-only: opening this redesigned page must not introduce billed reads.
+        db.collection("ratings").document(id).getDocument(source: .cache) { [weak self] snapshot, error in
             guard let self, Auth.auth().currentUser?.uid == uid else { return }
             if error != nil {
-                self.ratingLabel.text = "Your rating: Couldn't load. Reopen this page to retry."
+                self.ratingLabel.text = "Your rating: Not saved on this device yet"
                 return
             }
             self.updateCategoryProfile(snapshot?.data()?["ratings"] as? [String: Int] ?? [:])
+            self.savedPhoto.image = CachedCafePhoto.image(for: snapshot?.data()?["photoURL"] as? String)
+            self.savedPhoto.isHidden = self.savedPhoto.image == nil
             if let score = (snapshot?.data()?["score"] as? NSNumber)?.doubleValue {
                 self.hasRating = true
                 self.ratingLabel.text = "Your rating: \(String(format: "%.1f", score)) / 5"
             } else {
-                self.ratingLabel.text = "Your rating: Not rated yet"
+                self.ratingLabel.text = "Your rating: Not saved on this device yet"
             }
             self.rateButton.configuration?.title = self.hasRating ? "Update your rating" : "Rate this shop"
         }
-    }
-
-    private func observeCommunity() {
-        communityListeners.forEach { $0.remove() }
-        communityListeners.removeAll()
-        guard Auth.auth().currentUser != nil else {
-            communityLabel.text = "Blend community: Sign in to view ratings"
-            communityPhotos.showMessage("Sign in to view community photos.")
-            return
-        }
-        communityLabel.text = "Blend community: Loading…"
-        communityPhotos.showMessage("Loading community photos…")
-        let summary = db.collection("cafeCommunity").document(Self.shopId(for: cafe.mapItem))
-        communityListeners.append(summary.addSnapshotListener { [weak self] snapshot, error in
-            guard let self else { return }
-            guard error == nil else {
-                self.communityLabel.text = "Blend community: Ratings currently unavailable"
-                return
-            }
-            let data = snapshot?.data()
-            let count = (data?["ratingCount"] as? NSNumber)?.intValue ?? 0
-            if count > 0, let average = (data?["average"] as? NSNumber)?.doubleValue,
-               average.isFinite, (0...5).contains(average) {
-                self.communityLabel.text = "Blend community: \(String(format: "%.1f", average)) / 5 · \(count) \(count == 1 ? "rating" : "ratings")"
-            } else {
-                self.communityLabel.text = "Blend community: No ratings yet"
-            }
-        })
-        communityListeners.append(summary.collection("photos").order(by: "updatedAt", descending: true)
-            .limit(to: 12).addSnapshotListener { [weak self] snapshot, error in
-                guard let self else { return }
-                guard let snapshot, error == nil else {
-                    self.communityPhotos.showMessage("Community photos currently unavailable.")
-                    return
-                }
-                let urls = snapshot.documents.compactMap { document -> URL? in
-                    guard let value = document.data()["url"] as? String,
-                          let url = URL(string: value), url.scheme == "https",
-                          url.host == "firebasestorage.googleapis.com" else { return nil }
-                    return url
-                }
-                self.communityPhotos.showPhotos(urls)
-            })
     }
 
     @objc private func placeDetailsTapped() {
