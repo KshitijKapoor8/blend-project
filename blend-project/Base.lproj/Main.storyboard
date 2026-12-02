@@ -598,7 +598,7 @@
         <!--Main Tab Bar Controller-->
         <scene sceneID="nfT-LL-dGn">
             <objects>
-                <tabBarController id="6TU-fu-Z4Y" customClass="MainTabBarController" customModule="blend_project" customModuleProvider="target" sceneMemberID="viewController">
+                <tabBarController storyboardIdentifier="MainTabs" id="6TU-fu-Z4Y" customClass="MainTabBarController" customModule="blend_project" customModuleProvider="target" sceneMemberID="viewController">
                     <tabBar key="tabBar" contentMode="scaleToFill" id="Jj3-wl-dhO">
                         <rect key="frame" x="0.0" y="793" width="393" height="59"/>
                         <autoresizingMask key="autoresizingMask"/>

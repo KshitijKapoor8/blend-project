@@ -18,11 +18,11 @@ final class FriendsService {
         return Overview(discoverable: own.exists, connections: links)
     }
 
-    func connectionsForUser(_ user: String) async throws -> [FriendConnection] {
+    func connectionsForUser(_ user: String, source: FirestoreSource = .server) async throws -> [FriendConnection] {
         let snapshot = try await connections.whereFilter(Filter.orFilter([
             Filter.whereField("sender", isEqualTo: user),
             Filter.whereField("recipient", isEqualTo: user)
-        ])).getDocuments(source: .server)
+        ])).getDocuments(source: source)
         return snapshot.documents.compactMap { doc -> FriendConnection? in
             let data = doc.data()
             guard let sender = data["sender"] as? String,

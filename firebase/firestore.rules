@@ -55,6 +55,12 @@ service cloud.firestore {
       return existsAfter(shop) && (!exists(shop) || getAfter(shop).data != get(shop).data);
     }
 
+    function canReadRating(ratingId) {
+      let path = /databases/$(database)/documents/ratings/$(ratingId);
+      return signedIn() && exists(path)
+        && (get(path).data.userId == request.auth.uid || acceptedFriend(get(path).data.userId));
+    }
+
     match /ratings/{ratingId} {
       // Owner can read. The id check covers reading a rating that doesn't exist yet.
       allow get: if signedIn() && ownsRating(ratingId);
@@ -85,6 +91,24 @@ service cloud.firestore {
         && request.resource.data.shopId is string
         && ratingId == request.auth.uid + '_' + request.resource.data.shopId
         && (!inSummary(request.resource.data) || shopTotalsWritten(request.resource.data.shopId));
+    }
+
+    // Comment threads inherit the parent rating's audience; no public comments.
+    match /ratings/{ratingId}/comments/{commentId} {
+      allow get: if canReadRating(ratingId);
+      allow list: if canReadRating(ratingId) && request.query.limit <= 50;
+      allow create: if canReadRating(ratingId)
+        && request.resource.data.keys().hasOnly(['authorID', 'text', 'createdAt'])
+        && request.resource.data.authorID == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 500
+        && request.resource.data.text.matches('(?s).*[^\\s].*')
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if signedIn()
+        && (resource.data.authorID == request.auth.uid
+            || get(/databases/$(database)/documents/ratings/$(ratingId)).data.userId == request.auth.uid);
     }
 
     // Shop totals: running sums of every counted rating. The shop page can show averages

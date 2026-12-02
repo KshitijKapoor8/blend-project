@@ -1,4 +1,5 @@
 import Foundation
+import FirebaseAuth
 import FirebaseFirestore
 
 @MainActor
@@ -31,6 +32,7 @@ final class FeedService {
 
     /// Adds or removes the user from a friend's rating likes. Doesn't change updatedAt, so the post keeps its place.
     func setLiked(_ liked: Bool, ratingId: String, user: String) async throws {
+        guard Auth.auth().currentUser?.uid == user else { throw FriendsError.discoveryUnavailable }
         try await db.collection("ratings").document(ratingId).updateData([
             "likedBy": liked ? FieldValue.arrayUnion([user]) : FieldValue.arrayRemove([user])
         ])

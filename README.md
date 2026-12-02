@@ -145,3 +145,76 @@ xcrun swiftc -target arm64-apple-macos26.0 -module-cache-path /tmp/blend-filter-
   Tests/CafeResultFilterTests.swift -o /tmp/blend-filter-tests
 /tmp/blend-filter-tests
 ```
+
+## Feed likes, comments, and friend Blends
+
+This branch incorporates the pending **Feed branch PR #14** instead of duplicating
+its heart implementation, preserving its author history and the current rules.
+Both full reviews and compact activity cards now have heart and comment controls.
+A heart toggles your ID atomically in `likedBy`; its count is the number of unique
+IDs. Only one like operation per post is allowed at a time, and a failed operation
+rolls back the visible change. Likes and comments do not move the rating in Feed.
+
+**Comments** opens a thread with the latest 50 comments, pulled on opening or
+manual refresh. Comments contain only author ID, text, and server timestamp;
+display names come from names already available to the viewer. Posts accept
+1–500 UTF-16 code units (ordinary letters count once; many emoji count twice) after trimming whitespace. A failed post preserves the
+draft. Authors can delete their comments, and rating owners can moderate them.
+Comment edits are intentionally unsupported. The audience is the rating owner and
+their accepted friends; strangers and pending friends cannot read or post.
+The comment control does not display an invented global count. Owners can open
+their own thread from Profile → Your Ratings → Read or reply to comments.
+
+The **Blend** tab sits between Feed and Friends, keeping the existing palette
+and Venn artwork. Choose an accepted friend, then tap **Blend with …**.
+The app reads accepted-friend links and both rating histories from local cache
+only. Refresh Friends, Profile, and Feed through their existing flows to populate
+the cache. No new database read or server function is used to calculate a Blend.
+
+- Per-person café scores call `BlendScore.weightedAverage`: product 40%, vibe 25%,
+  service 15%, seating 10%, location 10%, renormalized for missing categories.
+- The two-person score weights each person's score equally.
+- Taste match is the average agreement at shared cafés:
+  `100 × (1 − weighted absolute category difference / 5)`. No cosine similarity.
+  The screen states how many shared cafés support it; no percentage is invented
+  when there are no comparable shared ratings.
+- A café tried by just one person can be suggested only when both have at least
+  three usable café ratings. The other person's category estimate is the
+  observed score plus the difference in their usual category rating, clamped
+  to 0–5, then combined with the same weights. Estimates are explicitly labeled.
+- Recommendations come from the union of the two saved histories, not a global
+  café database. Ties use café IDs for stable order. No distances are invented.
+- **Share this Blend** opens the system share sheet. It does not automatically
+  send a message, create an invitation, or add a chat backend.
+
+### Deployment and usage
+
+No Cloud Functions, storage setup, or new third-party dependency is needed.
+Likes and comment actions use the existing Firestore database and count toward
+its current usage/billing allowances; they are not a project-wide free-usage cap.
+The comment rules in `firebase/firestore.rules` must be published before comments
+work against the live project. They preserve existing like and shop-total rules.
+Review against the live rules first; this branch does not auto-deploy or merge
+another teammate's PR.
+
+### Checks
+
+```sh
+xcrun swiftc blend-project/Models/BlendScore.swift blend-project/Models/FriendBlend.swift \
+  blend-project/Models/FeedComment.swift Tests/FriendBlendTests.swift -o /tmp/friend-blend-tests
+/tmp/friend-blend-tests
+```
+
+The existing feed checks remain in `Tests/FeedItemTests.swift`. Run
+`firebase/comments.rules.test.mjs` alongside the existing rules suites in the
+local emulator using the rules-test dependencies documented above. These checks
+cover audience restrictions, forged authors, whitespace/length/Unicode limits,
+query bounds, server timestamps, immutable comments, and deletion permissions.
+
+Hosted simulator UI checks are provided in `Tests/SocialBlendViewTests.swift`.
+Add that file to an XCTest unit-test target hosted by the app (with
+`@testable import blend_project`). It injects fixture comment/Blend services and
+disables Firestore networking before UI actions. The checks cover heart/comment
+callbacks and cell reuse, successful and failed comment posting, friend selection,
+the Venn result layout, and the five-tab navigation. An isolated hosted target
+was used for verification so the shipping Xcode project is not reconfigured.

@@ -13,7 +13,7 @@ struct FeedRating {
     let createdAt: Date
     let updatedAt: Date
 
-    var likeCount: Int { likedBy.count }
+    var likeCount: Int { Set(likedBy).count }
 }
 
 /// One entry in the feed.

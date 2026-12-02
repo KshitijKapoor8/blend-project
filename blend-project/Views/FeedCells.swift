@@ -83,10 +83,12 @@ final class FeedReviewCell: FeedCardCell {
     private let chips = UIStackView()
     private let comment = UILabel()
     private let like = UIButton(type: .system)
+    private let replies = UIButton(type: .system)
     private var photoTask: Task<Void, Never>?
 
     /// Called when the heart is tapped.
     var onLike: (() -> Void)?
+    var onComment: (() -> Void)?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -133,7 +135,15 @@ final class FeedReviewCell: FeedCardCell {
         like.configuration = likeStyle
         like.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         like.addAction(UIAction { [weak self] _ in self?.onLike?() }, for: .touchUpInside)
-        let engagement = UIStackView(arrangedSubviews: [like, UIView()])
+        var replyStyle = likeStyle
+        replyStyle.image = UIImage(systemName: "bubble.left")
+        replyStyle.title = "Comment"
+        replies.configuration = replyStyle
+        replies.accessibilityLabel = "Read or write comments"
+        replies.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        replies.addAction(UIAction { [weak self] _ in self?.onComment?() }, for: .touchUpInside)
+        let engagement = UIStackView(arrangedSubviews: [like, replies, UIView()])
+        engagement.spacing = 12
 
         let stack = UIStackView(arrangedSubviews: [header, photo, chipRow, comment, engagement])
         stack.axis = .vertical
@@ -148,9 +158,11 @@ final class FeedReviewCell: FeedCardCell {
         super.prepareForReuse()
         photoTask?.cancel()
         photo.image = nil
+        onLike = nil
+        onComment = nil
     }
 
-    func configure(with item: FeedItem, viewer: String?) {
+    func configure(with item: FeedItem, viewer: String?, likePending: Bool = false) {
         let rating = item.rating
         avatar.text = item.author.initials
         headline.attributedText = Self.headline(item.author.name, " rated ", rating.shopName)
@@ -171,8 +183,9 @@ final class FeedReviewCell: FeedCardCell {
         let liked = viewer.map(rating.likedBy.contains) ?? false
         like.configuration?.image = UIImage(systemName: liked ? "heart.fill" : "heart")
         like.configuration?.title = "\(rating.likeCount)"
-        like.isEnabled = viewer != nil
-        like.accessibilityLabel = "Like"
+        like.isEnabled = viewer != nil && !likePending
+        replies.isEnabled = viewer != nil
+        like.accessibilityLabel = liked ? "Unlike" : "Like"
         like.accessibilityValue = (rating.likeCount == 1 ? "1 like" : "\(rating.likeCount) likes")
             + (liked ? ", including you" : "")
         like.accessibilityTraits = liked ? [.button, .selected] : .button
@@ -211,6 +224,10 @@ final class FeedActivityCell: FeedCardCell {
     static let identifier = "FeedActivity"
 
     private let detail = UILabel()
+    private let like = UIButton(type: .system)
+    private let reply = UIButton(type: .system)
+    var onLike: (() -> Void)?
+    var onComment: (() -> Void)?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -227,13 +244,44 @@ final class FeedActivityCell: FeedCardCell {
         let row = UIStackView(arrangedSubviews: [avatar, text])
         row.spacing = 12
         row.alignment = .center
-        fill(with: row)
+        for button in [like, reply] {
+            var config = UIButton.Configuration.plain()
+            config.baseForegroundColor = .blendEspresso
+            config.imagePadding = 6
+            button.configuration = config
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        }
+        reply.configuration?.image = UIImage(systemName: "bubble.left")
+        reply.configuration?.title = "Comment"
+        reply.accessibilityLabel = "Read or write comments"
+        like.addAction(UIAction { [weak self] _ in self?.onLike?() }, for: .touchUpInside)
+        reply.addAction(UIAction { [weak self] _ in self?.onComment?() }, for: .touchUpInside)
+        let engagement = UIStackView(arrangedSubviews: [like, reply, UIView()])
+        engagement.spacing = 12
+        let stack = UIStackView(arrangedSubviews: [row, engagement])
+        stack.axis = .vertical
+        stack.spacing = 8
+        fill(with: stack)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func configure(with item: FeedItem) {
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        onLike = nil
+        onComment = nil
+    }
+
+    func configure(with item: FeedItem, viewer: String? = nil, likePending: Bool = false) {
         let rating = item.rating
+        let liked = viewer.map(rating.likedBy.contains) ?? false
+        like.configuration?.image = UIImage(systemName: liked ? "heart.fill" : "heart")
+        like.configuration?.title = "\(rating.likeCount)"
+        like.isEnabled = viewer != nil && !likePending
+        reply.isEnabled = viewer != nil
+        like.accessibilityLabel = liked ? "Unlike" : "Like"
+        like.accessibilityValue = "\(rating.likeCount) likes"
+        like.accessibilityTraits = liked ? [.button, .selected] : .button
         let age = FeedItem.shortAge(item.date)
         avatar.text = item.author.initials
         switch item.kind {
