@@ -122,6 +122,20 @@ the photo if it is already cached on this device. The page receives the rating
 snapshot Profile already loaded; opening it starts no additional Firestore read
 or image download. The trash button remains a separate delete action.
 
+## Friend profiles
+
+Tap a friend in **Friends** to see their photo, bio, average stars per category, and ratings. Tap a rating for
+the full review. **Unfriend** asks first, then removes the connection for both people.
+
+Friends read the bio and photo from `friendProfiles/{uid}`, not `users/{uid}`, which also holds email and phone.
+The app copies them there at launch and after Settings changes, so a friend's bio appears once they have opened
+this version. **Publish the updated `firebase/firestore.rules` first**; until then, bios and photos stay blank.
+
+```sh
+xcrun swiftc -parse-as-library blend-project/Models/TasteProfile.swift Tests/TasteProfileTests.swift -o /tmp/blend-taste-tests
+/tmp/blend-taste-tests
+```
+
 ## Discover map filters
 
 Discover groups overlapping café pins into numbered clusters. Tap a cluster to

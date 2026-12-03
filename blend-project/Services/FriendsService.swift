@@ -10,6 +10,7 @@ final class FriendsService {
 
     private let db = Firestore.firestore()
     private var directory: CollectionReference { db.collection("friendDirectory") }
+    private var sharedProfiles: CollectionReference { db.collection("friendProfiles") }
     private var connections: CollectionReference { db.collection("friendConnections") }
 
     func overview(for user: String) async throws -> Overview {
@@ -35,6 +36,25 @@ final class FriendsService {
                   let status = FriendConnection.Status(rawValue: rawStatus) else { return nil }
             return FriendConnection(id: doc.documentID, sender: sender, recipient: recipient, status: status,
                                     senderProfile: senderProfile, recipientProfile: recipientProfile)
+        }
+    }
+
+    /// The part of a friend's profile they share with friends. Nil if they haven't published it yet.
+    func sharedProfile(of friend: String) async throws -> (bio: String, photoURL: URL?)? {
+        guard let data = try await sharedProfiles.document(friend).getDocument(source: .server).data() else { return nil }
+        let photo = (data["photoURL"] as? String).flatMap(URL.init(string:))
+        return (data["bio"] as? String ?? "", photo)
+    }
+
+    /// Copies the user's bio and photo to where friends can read them. `users` stays private because it
+    /// also holds email, phone and location. Failures are ignored; this runs again at the next launch.
+    func publishSharedProfile(for user: String) {
+        Task {
+            guard let data = try? await db.collection("users").document(user).getDocument(source: .server).data() else { return }
+            try? await sharedProfiles.document(user).setData([
+                "bio": data["bio"] as? String ?? "",
+                "photoURL": data["photoURL"] as? String ?? ""
+            ])
         }
     }
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore';
 import { test } from 'node:test';
 
 test('ratings are readable by their owner and accepted friends only', async () => {
@@ -41,8 +41,28 @@ test('ratings are readable by their owner and accepted friends only', async () =
     // Listing everything is no longer allowed.
     await assertFails(getDocs(ratings(db.alex)));
 
+    // Friend profile: same query the profile screen uses.
+    await assertSucceeds(getDocs(query(ratings(db.alex), where('userId', '==', 'blair'))));
+    const shared = (actor, uid) => doc(actor, 'friendProfiles', uid);
+    await assertSucceeds(getDoc(shared(db.alex, 'blair'))); // not published yet
+    for (const id of ['blair', 'casey']) {
+      await assertSucceeds(setDoc(shared(db[id], id), { bio: 'Coffee', photoURL: '' }));
+    }
+    await assertSucceeds(getDoc(shared(db.alex, 'blair')));
+    await assertFails(getDoc(shared(db.alex, 'casey'))); // pending only
+    await assertFails(getDoc(shared(db.drew, 'blair')));
+    await assertFails(getDoc(doc(db.alex, 'users', 'blair'))); // email and phone stay private
+    await assertFails(getDocs(collection(db.alex, 'friendProfiles')));
+    await assertFails(setDoc(shared(db.alex, 'blair'), { bio: 'Fake', photoURL: '' }));
+    await assertFails(setDoc(shared(db.blair, 'blair'), { bio: 'Coffee', photoURL: '', email: 'b@example.test' }));
+
     // Friends can read but not change each other's ratings.
     await assertFails(setDoc(doc(db.alex, 'ratings', 'blair_epoch'), { userId: 'blair', score: 1 }));
+
+    // Unfriending ends access for both.
+    await assertSucceeds(deleteDoc(doc(db.alex, 'friendConnections', 'alex:blair')));
+    await assertFails(getDoc(shared(db.alex, 'blair')));
+    await assertFails(getDocs(query(ratings(db.blair), where('userId', '==', 'alex'))));
   } finally {
     await env.cleanup();
   }

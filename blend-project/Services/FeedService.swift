@@ -29,6 +29,14 @@ final class FeedService {
         return FeedItem.build(from: ratings, authors: authors)
     }
 
+    /// One friend's ratings, newest first.
+    func ratings(by friend: String) async throws -> [FeedRating] {
+        let snapshot = try await db.collection("ratings")
+            .whereField("userId", isEqualTo: friend)
+            .getDocuments(source: .server)
+        return snapshot.documents.compactMap(rating).sorted { $0.updatedAt > $1.updatedAt }
+    }
+
     private func rating(_ doc: QueryDocumentSnapshot) -> FeedRating? {
         let data = doc.data()
         guard let userId = data["userId"] as? String,
