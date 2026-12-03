@@ -7,10 +7,13 @@ import UIKit
 final class CafeDetailViewController: UIViewController {
     private let cafe: NearbyCafe
     private let db = Firestore.firestore()
-    private let ratingLabel = UILabel()
     private let savedPhoto = UIImageView()
     private let rateButton = UIButton(type: .system)
-    private var hasRating = false
+    private let ratingLabel = UILabel()
+    private let visitsLabel = UILabel()
+    private let friendsLabel = UILabel()
+    private let personalCard = UIView()
+    private lazy var visitButton = secondaryButton("Log visit", symbol: "plus.circle", action: #selector(logVisitTapped))
     private var categoryRows: [String: (UILabel, UIProgressView)] = [:]
 
     init(cafe: NearbyCafe) {
@@ -76,14 +79,17 @@ final class CafeDetailViewController: UIViewController {
         preview.setRegion(MKCoordinateRegion(center: pin.coordinate, latitudinalMeters: 500, longitudinalMeters: 500), animated: false)
         preview.accessibilityElementsHidden = true
 
-        ratingLabel.font = .preferredFont(forTextStyle: .body)
-        ratingLabel.adjustsFontForContentSizeCategory = true
-        ratingLabel.textColor = .blendInk
-        ratingLabel.numberOfLines = 0
-        ratingLabel.text = "Your rating: Loading…"
-        ratingLabel.isHidden = false
+        for label in [ratingLabel, visitsLabel, friendsLabel] {
+            label.font = .preferredFont(forTextStyle: .body)
+            label.adjustsFontForContentSizeCategory = true
+            label.textColor = .blendInk
+            label.numberOfLines = 0
+        }
+        friendsLabel.font = .preferredFont(forTextStyle: .headline)
+        friendsLabel.textColor = .blendMocha
+        friendsLabel.isHidden = true
 
-        let personal = UIStackView(arrangedSubviews: [sectionHeading("Your café profile"), ratingLabel])
+        let personal = UIStackView(arrangedSubviews: [sectionHeading("Your café profile"), ratingLabel, visitsLabel])
         personal.axis = .vertical
         personal.spacing = 12
         for (key, name) in [("product", "Coffee & drinks"), ("vibe", "Atmosphere"),
@@ -119,7 +125,7 @@ final class CafeDetailViewController: UIViewController {
         }
 
         var rateConfig = UIButton.Configuration.filled()
-        rateConfig.title = "Rate this shop"
+        rateConfig.title = "Rate this café"
         rateConfig.image = UIImage(systemName: "cup.and.saucer.fill")
         rateConfig.imagePadding = 8
         rateConfig.baseBackgroundColor = .blendEspresso
@@ -138,17 +144,11 @@ final class CafeDetailViewController: UIViewController {
         let photoHeight = savedPhoto.heightAnchor.constraint(equalToConstant: 180)
         photoHeight.priority = .defaultHigh
         photoHeight.isActive = true
-        let localNote = UILabel()
-        localNote.text = "Your rating and photo are shown from this device’s saved data."
-        localNote.font = .preferredFont(forTextStyle: .footnote)
-        localNote.adjustsFontForContentSizeCategory = true
-        localNote.textColor = .blendMuted
-        localNote.numberOfLines = 0
         let moreDetails = secondaryButton("More place details", symbol: "info.circle",
                                           action: #selector(placeDetailsTapped))
         let directions = secondaryButton("Walking directions", symbol: "figure.walk", action: #selector(directionsTapped))
         let openMaps = secondaryButton("Open in Apple Maps", symbol: "map", action: #selector(openMapsTapped))
-        var actions: [UIView] = [rateButton, moreDetails, directions, openMaps]
+        var actions: [UIView] = [moreDetails, directions, openMaps]
         if item.phoneNumber?.isEmpty == false {
             actions.append(secondaryButton("Call", symbol: "phone", action: #selector(callTapped)))
         }
@@ -156,15 +156,18 @@ final class CafeDetailViewController: UIViewController {
             actions.append(secondaryButton("Website", symbol: "safari", action: #selector(websiteTapped)))
         }
 
-        personal.addArrangedSubview(rateButton)
-        let personalCard = card(personal, background: .blendCard)
+        fillCard(personalCard, with: personal, background: .blendCard)
+        let rateRow = UIStackView(arrangedSubviews: [rateButton, visitButton])
+        rateRow.spacing = 10
+        rateRow.distribution = .fillEqually
+        personalCard.isHidden = true
+        visitButton.isHidden = true
         // Keep logistics below the café's personal notes.
-        actions.removeFirst()
         let visit = UIStackView(arrangedSubviews: [sectionHeading("Plan your visit"), preview] + actions)
         visit.axis = .vertical
         visit.spacing = 10
-        let stack = UIStackView(arrangedSubviews: [back, identity, title, details, personalCard,
-                                                  savedPhoto, localNote, card(visit, background: .blendCard)])
+        let stack = UIStackView(arrangedSubviews: [back, identity, title, details, friendsLabel, personalCard, rateRow,
+                                                  savedPhoto, card(visit, background: .blendCard)])
         stack.axis = .vertical
         stack.spacing = 20
         stack.setCustomSpacing(8, after: back)
@@ -192,6 +195,7 @@ final class CafeDetailViewController: UIViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        loadFriendsAverage()
         loadOwnRating() // Refreshes after returning from the Rate screen.
     }
 
@@ -222,6 +226,11 @@ final class CafeDetailViewController: UIViewController {
 
     private func card(_ content: UIView, background: UIColor) -> UIView {
         let container = UIView()
+        fillCard(container, with: content, background: background)
+        return container
+    }
+
+    private func fillCard(_ container: UIView, with content: UIView, background: UIColor) {
         container.backgroundColor = background
         container.layer.cornerRadius = 18
         container.layer.cornerCurve = .continuous
@@ -235,7 +244,6 @@ final class CafeDetailViewController: UIViewController {
             content.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 18),
             content.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -18)
         ])
-        return container
     }
 
     private func updateCategoryProfile(_ ratings: [String: Int]) {
@@ -249,34 +257,85 @@ final class CafeDetailViewController: UIViewController {
     }
 
     private func loadOwnRating() {
-        hasRating = false
-        updateCategoryProfile([:])
-        savedPhoto.image = nil
-        savedPhoto.isHidden = true
-        rateButton.configuration?.title = "Rate this shop"
         guard let uid = Auth.auth().currentUser?.uid else {
-            ratingLabel.text = "Your rating: Sign in to rate this café"
+            showOwnRating(nil)
             return
         }
-        ratingLabel.text = "Your rating: Loading…"
-        let id = "\(uid)_\(Self.shopId(for: cafe.mapItem))"
-        // Cache-only: opening this redesigned page must not introduce billed reads.
-        db.collection("ratings").document(id).getDocument(source: .cache) { [weak self] snapshot, error in
+        // Server first, saved copy when offline: a rating made on another device must not look unrated.
+        ratingReference(uid).getDocument { [weak self] snapshot, _ in
             guard let self, Auth.auth().currentUser?.uid == uid else { return }
-            if error != nil {
-                self.ratingLabel.text = "Your rating: Not saved on this device yet"
+            self.showOwnRating(snapshot?.data())
+        }
+    }
+
+    private func ratingReference(_ uid: String) -> DocumentReference {
+        db.collection("ratings").document("\(uid)_\(Self.shopId(for: cafe.mapItem))")
+    }
+
+    /// Without a rating, only the Rate button shows.
+    private func showOwnRating(_ data: [String: Any]?) {
+        let score = (data?["score"] as? NSNumber)?.doubleValue
+        let hasRating = score != nil
+        personalCard.isHidden = !hasRating
+        visitButton.isHidden = !hasRating
+        rateButton.configuration?.title = hasRating ? "Rate again" : "Rate this café"
+        savedPhoto.image = CachedCafePhoto.image(for: data?["photoURL"] as? String)
+        savedPhoto.isHidden = savedPhoto.image == nil
+        guard let score, let data else { return }
+        updateCategoryProfile(data["ratings"] as? [String: Int] ?? [:])
+        ratingLabel.text = "Your rating: \(String(format: "%.1f", score)) / 5"
+        visitsLabel.text = "Number of visits: \(VisitCount.current(data))"
+    }
+
+    private func loadFriendsAverage() {
+        guard let uid = Auth.auth().currentUser?.uid else {
+            friendsLabel.isHidden = true
+            return
+        }
+        let shopId = Self.shopId(for: cafe.mapItem)
+        Task { [weak self] in
+            // No friends' ratings, or no connection: show nothing.
+            let scores = (try? await FeedService().friendScores(for: shopId, user: uid)) ?? []
+            guard let self else { return }
+            guard Auth.auth().currentUser?.uid == uid, !scores.isEmpty else {
+                self.friendsLabel.isHidden = true
                 return
             }
-            self.updateCategoryProfile(snapshot?.data()?["ratings"] as? [String: Int] ?? [:])
-            self.savedPhoto.image = CachedCafePhoto.image(for: snapshot?.data()?["photoURL"] as? String)
-            self.savedPhoto.isHidden = self.savedPhoto.image == nil
-            if let score = (snapshot?.data()?["score"] as? NSNumber)?.doubleValue {
-                self.hasRating = true
-                self.ratingLabel.text = "Your rating: \(String(format: "%.1f", score)) / 5"
-            } else {
-                self.ratingLabel.text = "Your rating: Not saved on this device yet"
+            let average = String(format: "%.1f", scores.reduce(0, +) / Double(scores.count))
+            let people = scores.count == 1 ? "1 friend" : "\(scores.count) friends"
+            self.friendsLabel.text = "★ Friends’ average: \(average) / 5 · \(people)"
+            self.friendsLabel.accessibilityLabel = "Friends’ average: \(average) out of 5, from \(people)"
+            self.friendsLabel.isHidden = false
+        }
+    }
+
+    @objc private func logVisitTapped() {
+        guard let uid = Auth.auth().currentUser?.uid else { return }
+        visitButton.isEnabled = false
+        let reference = ratingReference(uid)
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                // updatedAt stays the same, so logging a visit doesn't repost the rating to friends' feeds.
+                let count = try await self.db.runTransaction { transaction, errorPointer in
+                    do {
+                        let data = try transaction.getDocument(reference).data() ?? [:]
+                        let next = VisitCount.current(data) + 1
+                        transaction.updateData([VisitCount.field: next], forDocument: reference)
+                        return next
+                    } catch {
+                        errorPointer?.pointee = error as NSError
+                        return nil
+                    }
+                }
+                if let count = count as? Int, Auth.auth().currentUser?.uid == uid {
+                    self.visitsLabel.text = "Number of visits: \(count)"
+                    UIAccessibility.post(notification: .announcement, argument: self.visitsLabel.text)
+                }
+            } catch {
+                self.showMessage("Couldn't log your visit", "Check your connection and try again.")
             }
-            self.rateButton.configuration?.title = self.hasRating ? "Update your rating" : "Rate this shop"
+            self.visitButton.isEnabled = true
         }
     }
 

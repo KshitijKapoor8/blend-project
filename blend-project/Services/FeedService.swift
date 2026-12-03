@@ -37,6 +37,24 @@ final class FeedService {
         return snapshot.documents.compactMap(rating).sorted { $0.updatedAt > $1.updatedAt }
     }
 
+    /// Accepted friends' scores for one café.
+    func friendScores(for shopId: String, user: String) async throws -> [Double] {
+        let friendIDs = try await friends.connectionsForUser(user)
+            .filter { $0.status == .accepted }.map { $0.otherUser(than: user) }
+        var scores: [Double] = []
+        // Rules allow at most 10 friend lookups per query.
+        for start in stride(from: 0, to: friendIDs.count, by: 10) {
+            let snapshot = try await db.collection("ratings")
+                .whereField("userId", in: Array(friendIDs[start..<min(start + 10, friendIDs.count)]))
+                .whereField("shopId", isEqualTo: shopId)
+                .getDocuments(source: .server)
+            scores += snapshot.documents
+                .compactMap { ($0.data()["score"] as? NSNumber)?.doubleValue }
+                .filter { $0.isFinite && (0...5).contains($0) }
+        }
+        return scores
+    }
+
     private func rating(_ doc: QueryDocumentSnapshot) -> FeedRating? {
         let data = doc.data()
         guard let userId = data["userId"] as? String,

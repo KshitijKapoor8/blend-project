@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
 import { test } from 'node:test';
 
 test('ratings are readable by their owner and accepted friends only', async () => {
@@ -17,7 +17,7 @@ test('ratings are readable by their owner and accepted friends only', async () =
     await env.withSecurityRulesDisabled(async context => {
       const admin = context.firestore();
       for (const id of ['alex', 'blair', 'casey', 'drew']) {
-        await setDoc(doc(admin, 'ratings', id + '_epoch'), { userId: id, shopName: 'Epoch', score: 4 });
+        await setDoc(doc(admin, 'ratings', id + '_epoch'), { userId: id, shopId: 'epoch', shopName: 'Epoch', score: 4 });
       }
       // alex and blair are friends; alex has only a pending request to casey.
       await setDoc(doc(admin, 'friendConnections', 'alex:blair'), { sender: 'alex', recipient: 'blair', status: 'accepted' });
@@ -40,6 +40,13 @@ test('ratings are readable by their owner and accepted friends only', async () =
 
     // Listing everything is no longer allowed.
     await assertFails(getDocs(ratings(db.alex)));
+
+    // Café page: friends' ratings of one shop, and logging your own visits.
+    const atEpoch = (actor, ids) => getDocs(query(ratings(actor), where('userId', 'in', ids), where('shopId', '==', 'epoch')));
+    await assertSucceeds(atEpoch(db.alex, ['blair']));
+    await assertFails(atEpoch(db.alex, ['blair', 'drew']));
+    await assertSucceeds(updateDoc(doc(db.alex, 'ratings', 'alex_epoch'), { visitCount: 2 }));
+    await assertFails(updateDoc(doc(db.alex, 'ratings', 'blair_epoch'), { visitCount: 2 }));
 
     // Friend profile: same query the profile screen uses.
     await assertSucceeds(getDocs(query(ratings(db.alex), where('userId', '==', 'blair'))));

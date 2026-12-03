@@ -213,6 +213,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
                 batch.setData(data, forDocument: ratingRef, merge: true)
             } else {
                 // First rating of this shop counts as a new shop visited.
+                data[VisitCount.field] = 1
                 data["createdAt"] = FieldValue.serverTimestamp()
                 batch.setData(data, forDocument: ratingRef)
                 batch.setData(["shopsVisitedCount": FieldValue.increment(Int64(1))], forDocument: userRef, merge: true)
