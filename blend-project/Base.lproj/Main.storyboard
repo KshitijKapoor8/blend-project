@@ -1035,7 +1035,7 @@
                                                 </constraints>
                                                 <fontDescription key="fontDescription" type="system" weight="semibold" pointSize="15"/>
                                                 <color key="tintColor" name="Ink"/>
-                                                <state key="normal" title="Rate a coffee shop (temp)">
+                                                <state key="normal" title="Rate a coffee shop">
                                                     <color key="titleColor" name="Ink"/>
                                                 </state>
                                                 <userDefinedRuntimeAttributes>

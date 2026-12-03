@@ -264,12 +264,7 @@ final class FriendProfileViewController: UIViewController {
     }
 
     private func open(_ rating: FeedRating) {
-        var data: [String: Any] = [
-            "shopName": rating.shopName, "score": rating.score, "comment": rating.comment,
-            "ratings": rating.categories.filter { $0.value > 0 }
-        ]
-        data["photoURL"] = rating.photoURL?.absoluteString
-        let page = SavedRatingViewController(rating: data, updatedAt: rating.updatedAt, author: friend.name)
+        let page = SavedRatingViewController(rating: rating.reviewData, updatedAt: rating.updatedAt, author: friend.name)
         navigationController?.pushViewController(page, animated: true)
     }
 

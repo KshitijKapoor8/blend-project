@@ -26,7 +26,7 @@ We did not have any significant deviations for beta
 
 ## Beta: Feed
 
-- **Feed:** The Feed tab lists your accepted friends' ratings, newest first. A rating with a comment or photo is a full card with the overall score, the three highest category scores, and the comment. Other ratings are one line: "tried a new spot" for a first rating (numbered by how many shops that friend has rated) or "is back at" for a shop they rated again. The button in the top right opens Friends. Pull to refresh.
+- **Feed:** The Feed tab lists your own and your accepted friends' ratings, newest first. A rating with a comment or photo is a full card with the overall score, the three highest category scores, and the comment. Other ratings are one line: "tried a new spot" for a first rating (numbered by how many shops that friend has rated) or "is back at" for a shop they rated again. The button in the top right opens Friends. Pull to refresh.
 - **Likes and comments** are display only for now. Cards show `likeCount` and `commentCount` from the rating if present, and nothing writes them yet.
 - **Unique usernames:** Sign-up now claims `usernames/{lowercased username}` together with the profile, because the rules don't allow searching other people's profiles. Usernames are 1–30 letters, numbers, or underscores. Accounts created earlier register their username the next time they log in.
 
@@ -53,14 +53,14 @@ cp firebase/{firestore.rules,*.rules.test.mjs,emulator.json} "$test_dir/"
 cd "$test_dir"
 npm install firebase-tools@14.27.0 @firebase/rules-unit-testing@5.0.0 firebase@12.6.0
 npx firebase emulators:exec --config emulator.json --project demo-blend --only firestore \
-  'node --test friends.rules.test.mjs feed.rules.test.mjs usernames.rules.test.mjs'
+  'node --test friends.rules.test.mjs feed.rules.test.mjs usernames.rules.test.mjs shops.rules.test.mjs'
 ```
 
 Run the deterministic café filtering and feed checks on an Apple Silicon Mac with the macOS 26 SDK:
 
 ```sh
 xcrun swiftc -target arm64-apple-macos26.0 -module-cache-path /tmp/blend-test-module-cache \
-  blend-project/Models/CafeSearch.swift Tests/CafeSearchTests.swift -o /tmp/blend-search-tests
+  blend-project/Models/CafeSearch.swift blend-project/Models/CafeSearchTile.swift Tests/CafeSearchTests.swift -o /tmp/blend-search-tests
 /tmp/blend-search-tests
 xcrun swiftc -target arm64-apple-macos26.0 -module-cache-path /tmp/blend-test-module-cache \
   blend-project/Models/FeedItem.swift blend-project/Models/FriendConnection.swift Tests/FeedItemTests.swift -o /tmp/blend-feed-tests
@@ -92,18 +92,25 @@ xcrun swiftc blend-project/Models/BlendScore.swift Tests/BlendScoreTests.swift -
 
 ## Café page
 
-Opening the page reads your rating of the café, your friend list, and your friends' ratings of that café.
-
-- **Friends' average** shows accepted friends' average score. It is hidden if no friend has rated the café.
+- **Overall Blend rating** shows everyone's overall score and average for every category. **View your friends'
+  ratings** opens their average and each friend's rating; it is hidden if no friend has rated the café. Blank (0-star) categories don't lower an average.
+- Everyone's average comes from one document, `shops/{shopId}`, updated whenever a rating is posted, changed, or
+  deleted. The friend list is remembered for five minutes. Friends' averages read only their ratings of this café.
+- Older ratings from you and your friends are added to what you see right away. Ratings from older versions join the totals when their owner opens Profile or that café's page in this version.
 - **Not rated yet:** only **Rate this café** shows.
-- **Rated:** your scores, **Number of visits**, **Rate again**, and **Log visit**. The first rating counts as visit 1.
+- **Rated:** your scores, how many times you've been there, **Rate again**, and **Log visit**. The first rating counts as visit 1.
   Rating again doesn't add a visit. The count is `visitCount` on your rating, so deleting the rating resets it.
 
-Saved photos show only if already in the device's URL cache.
+- **Photos** at the top come from your rating and your friends' ratings of the café (newest 12). They use ratings the
+  page already reads, and only photos scrolled into view are downloaded. Other members' photos stay private.
 
 ```sh
 xcrun swiftc -parse-as-library blend-project/Models/VisitCount.swift Tests/VisitCountTests.swift -o /tmp/blend-visit-tests
 /tmp/blend-visit-tests
+xcrun swiftc -parse-as-library blend-project/Models/CafePhoto.swift Tests/CafePhotoTests.swift -o /tmp/blend-photo-tests
+/tmp/blend-photo-tests
+xcrun swiftc -parse-as-library blend-project/Models/{BlendScore,ShopSummary,ShopSummary+Score}.swift \
+  Tests/ShopSummaryTests.swift -o /tmp/blend-summary-tests && /tmp/blend-summary-tests
 ```
 
 **More place details** opens Apple's native place sheet. Apple controls the
@@ -116,7 +123,8 @@ Tap a café card under **Your Ratings** in Profile to open the full saved review
 overall score, all five category scores, the complete comment, update date, and
 the photo if it is already cached on this device. The page receives the rating
 snapshot Profile already loaded; opening it starts no additional Firestore read
-or image download. The trash button remains a separate delete action.
+or image download. Cards show your photo, or category bars if there is none. Photos
+download as their cards scroll into view. Tap **…** on a card to view or delete it.
 
 ## Friend profiles
 
@@ -142,10 +150,16 @@ The rating filter offers **All cafés**, **Rated**, and **Not saved**. It uses o
 the signed-in user's ratings already cached on this device; "Not saved" does not
 mean the person has never visited or rated that café elsewhere. Filtering starts
 no additional Firebase server reads. Returning from a rating page refreshes the
-cached classification. The name search combines with the rating filter, and the
+cached classification. The text search (**Name** or **Address**) combines with the rating filter, and the
 list and map use the same results. The count shows filtered versus returned
-cafés within the selected radius. **Clear filters** clears the name/rating filters
+cafés loaded so far within the selected radius. **Clear filters** clears the name/rating filters
 and keeps the current location and radius.
+
+Typing filters nearby cafés. Press Search (or **Search everywhere**) to look in any city or state. **Address** finds
+cafés closest to a street address, city, or ZIP code. Apple Maps limits results per request, so cafés load
+a page at a time, working outward: swipe near the bottom of the list, or tap **Load more cafés**. A page usually makes
+up to 12 requests (14 for the first, or 26 if nothing is found yet). Typing only checks cafés already loaded, and
+very crowded areas can still miss some.
 
 Run the deterministic filter checks with the macOS 26 SDK:
 

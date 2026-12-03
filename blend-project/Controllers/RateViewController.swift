@@ -192,6 +192,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
             "shopId": shopId,
             "shopName": shopName,
             "ratings": categories,
+            "inSummary": true,
             "score": (blendScore * 10).rounded() / 10,
             "scoreMethod": "weightedAverage-v1",
             "scoreWeights": BlendScore.defaultWeights,
@@ -204,7 +205,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
         }
 
         let userRef = db.collection("users").document(uid)
-        ratingRef.getDocument { [weak self] snapshot, error in
+        ratingRef.getDocument(source: .server) { [weak self] snapshot, error in
             guard let self = self else { return }
             if let error = error { return completion(error) }
 
@@ -218,6 +219,9 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
                 batch.setData(data, forDocument: ratingRef)
                 batch.setData(["shopsVisitedCount": FieldValue.increment(Int64(1))], forDocument: userRef, merge: true)
             }
+            // Keep the shop's totals in step with this rating.
+            let before = ShopService.countedRatings(in: snapshot?.data())
+            ShopService.add(ShopSummary.change(from: before, to: categories), for: self.shopId, to: batch)
             batch.commit(completion: completion)
         }
     }
