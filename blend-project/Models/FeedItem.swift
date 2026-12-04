@@ -14,6 +14,13 @@ struct FeedRating {
     let updatedAt: Date
 
     var likeCount: Int { Set(likedBy).count }
+    /// The fields the full review page shows. Blank categories are left out.
+    var reviewData: [String: Any] {
+        var data: [String: Any] = ["shopName": shopName, "score": score, "comment": comment,
+                                   "ratings": categories.filter { $0.value > 0 }]
+        data["photoURL"] = photoURL?.absoluteString
+        return data
+    }
 }
 
 /// One entry in the feed.
@@ -30,6 +37,10 @@ struct FeedItem {
     var rating: FeedRating
     let author: FriendProfile
     let kind: Kind
+    /// Written by the signed-in user.
+    var isOwn = false
+
+    var displayName: String { isOwn ? "You" : author.name }
 
     var date: Date { rating.updatedAt }
 
@@ -49,8 +60,8 @@ struct FeedItem {
             .map { (name: $0.key.capitalized, value: $0.value) }
     }
 
-    /// Builds the feed from friends' ratings
-    static func build(from ratings: [FeedRating], authors: [String: FriendProfile], limit: Int = 50) -> [FeedItem] {
+    /// Builds the feed from friends' ratings, newest first.
+    static func build(from ratings: [FeedRating], authors: [String: FriendProfile], user: String? = nil, limit: Int = 50) -> [FeedItem] {
         var shopNumbers: [String: Int] = [:]
         for (_, own) in Dictionary(grouping: ratings, by: \.userId) {
             for (index, rating) in own.sorted(by: { $0.createdAt < $1.createdAt }).enumerated() {
@@ -68,7 +79,7 @@ struct FeedItem {
             } else {
                 kind = .newSpot(number: shopNumbers[rating.id] ?? 1)
             }
-            return FeedItem(rating: rating, author: author, kind: kind)
+            return FeedItem(rating: rating, author: author, kind: kind, isOwn: rating.userId == user)
         }
         .sorted { $0.date > $1.date }
         .prefix(limit)

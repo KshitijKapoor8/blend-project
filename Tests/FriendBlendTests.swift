@@ -11,8 +11,20 @@ struct FriendBlendTests {
         let identical = FriendBlend.build(yours: [rating("a", 5)], friends: [rating("a", 5)])
         precondition(identical.matchPercent == 100 && identical.sharedCafeCount == 1)
         precondition(identical.spots[0].jointScore == 5)
-        let opposite = FriendBlend.build(yours: [rating("a", 0)], friends: [rating("a", 5)])
-        precondition(opposite.matchPercent == 0 && opposite.spots[0].jointScore == 2.5)
+        let opposite = FriendBlend.build(yours: [rating("a", 1)], friends: [rating("a", 5)])
+        precondition(opposite.matchPercent == 20 && opposite.spots[0].jointScore == 3)
+        let blanks = FriendBlend.build(yours: [rating("a", 0)], friends: [rating("a", 5)])
+        precondition(blanks.matchPercent == nil && blanks.spots.isEmpty, "Blank categories are not zero-star preferences")
+        let partial = ["product": 5.0, "vibe": 0, "service": 0, "seating": 0, "location": 0]
+        let partialBlend = FriendBlend.build(
+            yours: [BlendCafeRating(shopID: "a", shopName: "A", categories: partial)],
+            friends: [BlendCafeRating(shopID: "a", shopName: "A", categories: ["product": 5])])
+        precondition(partialBlend.matchPercent == 100 && partialBlend.spots[0].yourScore == BlendScore.starAverage(ratings: partial),
+                     "Blend scores use the same blank-category semantics as personal and community scores")
+        let incomparable = FriendBlend.build(
+            yours: [BlendCafeRating(shopID: "a", shopName: "A", categories: ["product": 5, "vibe": 0])],
+            friends: [BlendCafeRating(shopID: "a", shopName: "A", categories: ["product": 0, "vibe": 5])])
+        precondition(incomparable.matchPercent == nil, "No compatibility inferred from shared blanks")
         let noShared = FriendBlend.build(yours: [rating("a", 4)], friends: [rating("b", 5)])
         precondition(noShared.matchPercent == nil && noShared.spots.isEmpty)
         let weighted = FriendBlend.build(

@@ -28,7 +28,7 @@ struct FriendBlend {
             var result: [String: BlendCafeRating] = [:]
             for rating in ratings where !rating.shopID.isEmpty {
                 let categories = rating.categories.filter {
-                    BlendScore.categoryKeys.contains($0.key) && $0.value.isFinite && (0...5).contains($0.value)
+                    BlendScore.categoryKeys.contains($0.key) && $0.value.isFinite && $0.value > 0 && $0.value <= 5
                 }
                 guard !categories.isEmpty else { continue }
                 result[rating.shopID] = BlendCafeRating(shopID: rating.shopID, shopName: rating.shopName, categories: categories)

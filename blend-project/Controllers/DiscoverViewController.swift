@@ -7,6 +7,7 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
     private let locationButton = UIButton(type: .system)
     private let searchBar = UISearchBar()
     private let statusLabel = UILabel()
+    private let nearLabel = UILabel()
     private let tableView = UITableView(frame: .zero, style: .plain)
     private let resultMode = UISegmentedControl(items: ["List", "Map"])
     private let map = CafeMapView(frame: .zero)
@@ -24,14 +25,39 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
     private var area: CafeSearchArea?
     private var cafes: [NearbyCafe] = []
     private var task: Task<Void, Never>?
+    private var pager: CafePager?
+    private var isLoadingMore = false
+    private var loadMoreFailed = false
+    /// One swipe loads at most one page.
+    private var canLoadFromSwipe = false
+    private let listMoreButton = UIButton(type: .system)
+    private let mapMoreButton = UIButton(type: .system)
     private var requestID = UUID()
 
     private let db = Firestore.firestore()
     private var profileRadiusMiles: Double?
 
+    private let fieldPicker = UISegmentedControl(items: ["Name", "Address"])
+    private let everywhereButton = UIButton(type: .system)
+    /// Results of a search beyond the chosen radius. Nil while showing nearby cafés.
+    private var everywhere: [NearbyCafe]?
+    private var everywhereTask: Task<Void, Never>?
+    private let everywhereService = CafeSearchService()
+    private var isSearchingEverywhere = false
+    private var everywhereFailed = false
+
+    private var field: CafeSearchField {
+        CafeSearchField(rawValue: fieldPicker.selectedSegmentIndex) ?? .name
+    }
+    private var query: String {
+        (searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private var visibleCafes: [NearbyCafe] {
-        CafeResultFilter.apply(cafes, query: searchBar.text ?? "", visit: visitFilter,
-                               ratedShopIDs: ratedShopIDs)
+        // Results from everywhere already match the text.
+        CafeResultFilter.apply(
+            everywhere ?? cafes, query: everywhere == nil ? query : "", visit: visitFilter,
+            ratedShopIDs: ratedShopIDs, field: field)
     }
 
     override func viewDidLoad() {
@@ -63,7 +89,6 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         statusLabel.font = .preferredFont(forTextStyle: .subheadline)
         statusLabel.textColor = .blendMuted
         statusLabel.accessibilityTraits = .updatesFrequently
-        let nearLabel = UILabel()
         nearLabel.text = "Near you"
         nearLabel.font = .preferredFont(forTextStyle: .headline)
         nearLabel.textColor = .blendInk
@@ -72,6 +97,15 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         retryButton.tintColor = .blendEspresso
         retryButton.addTarget(self, action: #selector(loadCafes), for: .touchUpInside)
         retryButton.isHidden = true
+        fieldPicker.selectedSegmentIndex = 0
+        fieldPicker.accessibilityLabel = "Search by"
+        fieldPicker.addTarget(self, action: #selector(fieldChanged), for: .valueChanged)
+        everywhereButton.tintColor = .blendEspresso
+        everywhereButton.titleLabel?.numberOfLines = 2
+        everywhereButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        everywhereButton.accessibilityIdentifier = "searchEverywhere"
+        everywhereButton.addTarget(self, action: #selector(searchEverywhere), for: .touchUpInside)
+        everywhereButton.isHidden = true
         resultMode.selectedSegmentIndex = 0
         resultMode.accessibilityLabel = "Coffee shop results view"
         resultMode.addTarget(self, action: #selector(changeResultMode), for: .valueChanged)
@@ -108,6 +142,14 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         map.accessibilityIdentifier = "coffeeShopMap"
         map.onShowCafe = { [weak self] cafe in self?.showDetails(for: cafe) }
         map.onShowCafeChoices = { [weak self] cafes in self?.chooseCafe(cafes) }
+        for button in [listMoreButton, mapMoreButton] {
+            button.tintColor = .blendEspresso
+            button.addTarget(self, action: #selector(loadMoreCafes), for: .touchUpInside)
+        }
+        listMoreButton.accessibilityIdentifier = "loadMoreCafes"
+        listMoreButton.frame = CGRect(x: 0, y: 0, width: 0, height: 56)
+        mapMoreButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        mapMoreButton.isHidden = true
         let results = UIView()
         for child in [tableView, map] {
             child.translatesAutoresizingMaskIntoConstraints = false
@@ -119,7 +161,10 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
                 child.trailingAnchor.constraint(equalTo: results.trailingAnchor),
             ])
         }
-        let stack = UIStackView(arrangedSubviews: [header, searchBar, filterRow, filterNote, nearLabel, countRow, retryButton, recenterButton, results])
+        let stack = UIStackView(arrangedSubviews: [
+            header, searchBar, fieldPicker, everywhereButton, filterRow, filterNote, nearLabel,
+            countRow, retryButton, recenterButton, mapMoreButton, results,
+        ])
         stack.axis = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -202,6 +247,7 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
 
     @objc private func clearFilters() {
         searchBar.text = ""
+        leaveEverywhere()
         visitFilter = .all
         updateFilterMenu()
         view.endEditing(true)
@@ -227,6 +273,8 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         let picker = LocationPickerViewController(area: area)
         picker.onSelect = { [weak self] area in
             guard let self else { return }
+            self.searchBar.text = ""
+            self.leaveEverywhere()
             self.area = area
             self.saveArea(area)
             self.updateLocationButton()
@@ -254,22 +302,79 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
 
     @objc private func changeResultMode() {
         view.endEditing(true)
+        let showMap = resultMode.selectedSegmentIndex == 1 && (area != nil || everywhere != nil)
+        tableView.isHidden = showMap
+        map.isHidden = !showMap
+        recenterButton.isHidden = !showMap
+        updateMoreButtons()
+        if showMap {
+            view.layoutIfNeeded()
+            frameMap()
+        }
+    }
+
+    @objc private func recenterMap() { frameMap() }
+
+    private func frameMap() {
+        if everywhere != nil { map.frame(visibleCafes) } else { map.recenter(animated: false) }
+    }
+
+    @objc private func fieldChanged() {
+        leaveEverywhere()
+        updateResults()
+    }
+
+    /// Looks past the chosen radius, in any city or state.
+    @objc private func searchEverywhere() {
+        let text = query
+        guard !text.isEmpty else { return }
+        view.endEditing(true)
+        leaveEverywhere()
+        isSearchingEverywhere = true
+        updateResults()
+        let field = field
+        let origin = area?.coordinate
+        everywhereTask = Task { [weak self] in
+            guard let self else { return }
+            var results: [NearbyCafe]?
+            do {
+                results =
+                    field == .name
+                    ? try await self.everywhereService.cafes(named: text, origin: origin)
+                    : try await self.everywhereService.cafes(nearAddress: text, origin: origin)
+            } catch {}
+            guard !Task.isCancelled else { return }
+            self.isSearchingEverywhere = false
+            self.everywhere = results
+            self.everywhereFailed = results == nil
+            self.updateResults()
+            self.changeResultMode()
+        }
+    }
+
+    /// Goes back to cafés near the chosen location.
+    private func leaveEverywhere() {
+        everywhereTask?.cancel()
+        everywhereService.cancel()
+        isSearchingEverywhere = false
+        everywhereFailed = false
+        guard everywhere != nil else { return }
+        everywhere = nil
         let showMap = resultMode.selectedSegmentIndex == 1 && area != nil
         tableView.isHidden = showMap
         map.isHidden = !showMap
         recenterButton.isHidden = !showMap
-        if showMap {
-            view.layoutIfNeeded()
-            map.recenter(animated: false)
-        }
+        if showMap { map.recenter(animated: false) }
     }
-
-    @objc private func recenterMap() { map.recenter() }
 
     @objc private func loadCafes() {
         guard let area else { return }
         task?.cancel()
         service.cancel()
+        let pager = CafePager(area: area, service: service)
+        self.pager = pager
+        isLoadingMore = false
+        loadMoreFailed = false
         let id = UUID()
         requestID = id
         cafes = []
@@ -281,37 +386,127 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         task = Task { [weak self] in
             guard let self else { return }
             do {
-                let results = try await self.service.cafes(in: area)
+                try await pager.loadMore()
                 guard !Task.isCancelled, self.requestID == id else { return }
-                self.cafes = results
+                self.cafes = pager.cafes
                 self.isSearching = false
                 self.updateResults()
             } catch {
                 guard !Task.isCancelled, self.requestID == id else { return }
                 self.isSearching = false
-                self.searchError = "Couldn't load coffee shops. Check your connection and try again."
+                self.cafes = pager.cafes
+                // Keep anything that did load, and offer to continue from there.
+                if self.cafes.isEmpty {
+                    self.searchError =
+                        "Couldn't load coffee shops. Check your connection and try again."
+                } else {
+                    self.loadMoreFailed = true
+                }
                 self.updateResults()
             }
         }
     }
 
+    @objc private func loadMoreCafes() {
+        guard let pager, pager.hasMore, !isSearching, !isLoadingMore, everywhere == nil else {
+            return
+        }
+        let id = requestID
+        isLoadingMore = true
+        loadMoreFailed = false
+        updateMoreButtons()
+        task = Task { [weak self] in
+            do {
+                try await pager.loadMore()
+            } catch {
+                guard let self, !Task.isCancelled, self.requestID == id else { return }
+                self.loadMoreFailed = true
+            }
+            guard let self, !Task.isCancelled, self.requestID == id else { return }
+            self.isLoadingMore = false
+            self.cafes = pager.cafes
+            self.updateResults()
+        }
+    }
+
+    private func updateMoreButtons() {
+        let canLoad =
+            everywhere == nil && !isSearching && searchError == nil && pager?.hasMore == true
+        let title =
+            isLoadingMore
+            ? "Loading more cafés…"
+            : loadMoreFailed ? "Couldn't load more. Tap to try again." : "Load more cafés"
+        for button in [listMoreButton, mapMoreButton] {
+            button.setTitle(title, for: .normal)
+            button.isEnabled = !isLoadingMore
+        }
+        mapMoreButton.isHidden = !canLoad || map.isHidden
+        if canLoad {
+            if tableView.tableFooterView == nil { tableView.tableFooterView = listMoreButton }
+        } else {
+            tableView.tableFooterView = nil
+        }
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { canLoadFromSwipe = true }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        // With a filter on, new cafés may all be hidden, so loading more takes a tap.
+        guard scrollView === tableView, canLoadFromSwipe, !loadMoreFailed, query.isEmpty,
+            visitFilter == .all,
+            scrollView.contentOffset.y > 0,
+            scrollView.contentOffset.y + scrollView.bounds.height > scrollView.contentSize.height
+                - 200
+        else { return }
+        guard pager?.hasMore == true, !isSearching, !isLoadingMore, everywhere == nil else {
+            return
+        }
+        canLoadFromSwipe = false
+        loadMoreCafes()
+    }
+
     private func updateResults() {
         let count = visibleCafes.count
-        let hasFilters = !(searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || visitFilter != .all
+        let hasFilters = !query.isEmpty || visitFilter != .all
+        everywhereButton.isHidden = query.isEmpty || everywhere != nil || isSearchingEverywhere
+        everywhereButton.setTitle(
+            field == .name
+                ? "Search everywhere for “\(query)”"
+                : "Find cafés near “\(query)”", for: .normal)
         clearFiltersButton.isEnabled = hasFilters
-        retryButton.isHidden = searchError == nil
-        if area == nil {
+        retryButton.isHidden = searchError == nil || everywhere != nil
+        nearLabel.text = everywhere == nil ? "Near you" : "Search results"
+        if isSearchingEverywhere {
+            statusLabel.text = "Searching everywhere…"
+        } else if everywhereFailed {
+            statusLabel.text = "Couldn't search. Check your connection and try again."
+        } else if let everywhere {
+            if everywhere.isEmpty {
+                statusLabel.text =
+                    field == .name
+                    ? "No cafés found with that name."
+                    : "No cafés found there. Try a full address, city and state, or ZIP code."
+            } else {
+                statusLabel.text =
+                    "\(count) of \(everywhere.count) cafés shown"
+                    + (field == .address ? " · closest to your search" : "")
+            }
+        } else if area == nil {
             showNoAreaState()
         } else if isSearching, let area {
             statusLabel.text = "Finding coffee shops within \(area.radiusMiles.formatted()) miles…"
         } else if let searchError {
             statusLabel.text = searchError
         } else if cafes.isEmpty {
-            statusLabel.text = "0 cafés found in this radius. Try another location or a larger radius."
+            statusLabel.text =
+                pager?.hasMore == true
+                ? "No cafés found yet. Load more to look farther out."
+                : "0 cafés found in this radius. Try another location or a larger radius."
         } else if count == 0 {
             statusLabel.text = "0 of \(cafes.count) cafés shown. Clear filters to see more."
         } else {
-            statusLabel.text = "\(count) of \(cafes.count) cafés shown · nearest first"
+            statusLabel.text =
+                "\(count) of \(cafes.count) \(pager?.hasMore == true ? "loaded " : "")cafés shown · nearest first"
         }
         updateResultViews()
     }
@@ -319,14 +514,18 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
     private func updateResultViews() {
         tableView.reloadData()
         map.showCafes(visibleCafes)
+        updateMoreButtons()
     }
 
     func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
-        // Text search narrows only the cafes already inside the selected radius.
+        leaveEverywhere()
         updateResults()
     }
 
-    func searchBarSearchButtonClicked(_ searchBar: UISearchBar) { searchBar.resignFirstResponder() }
+    func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
+        searchBar.resignFirstResponder()
+        searchEverywhere()
+    }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { visibleCafes.count }
 

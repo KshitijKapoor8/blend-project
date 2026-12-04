@@ -122,13 +122,13 @@ final class FeedViewController: UIViewController, UITableViewDataSource {
 
     private func render() {
         if user == nil {
-            status.text = "Sign in to see your friends' ratings."
+            status.text = "Sign in to see your ratings and your friends'."
         } else if let errorMessage {
             status.text = errorMessage
         } else if busy && items.isEmpty {
             status.text = "Loading your feed…"
         } else if items.isEmpty && !busy {
-            status.text = "Nothing here yet. Add friends to see where they've been."
+            status.text = "Nothing here yet. Rate a café or add friends to see where they've been."
         } else {
             status.text = nil
         }

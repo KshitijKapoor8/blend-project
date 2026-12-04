@@ -165,7 +165,7 @@ final class FeedReviewCell: FeedCardCell {
     func configure(with item: FeedItem, viewer: String?, likePending: Bool = false) {
         let rating = item.rating
         avatar.text = item.author.initials
-        headline.attributedText = Self.headline(item.author.name, " rated ", rating.shopName)
+        headline.attributedText = Self.headline(item.displayName, " rated ", rating.shopName)
         age.text = FeedItem.shortAge(item.date)
 
         chips.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -191,7 +191,7 @@ final class FeedReviewCell: FeedCardCell {
         like.accessibilityTraits = liked ? [.button, .selected] : .button
 
         photo.isHidden = rating.photoURL == nil
-        photo.accessibilityLabel = "\(item.author.name)'s photo of \(rating.shopName)"
+        photo.accessibilityLabel = item.isOwn ? "Your photo of \(rating.shopName)" : "\(item.author.name)'s photo of \(rating.shopName)"
         photoTask?.cancel()
         if let url = rating.photoURL {
             photoTask = Task { [weak self] in
@@ -286,10 +286,10 @@ final class FeedActivityCell: FeedCardCell {
         avatar.text = item.author.initials
         switch item.kind {
         case .newSpot(let number):
-            headline.attributedText = Self.headline(item.author.name, " tried a new spot: ", rating.shopName)
+            headline.attributedText = Self.headline(item.displayName, " tried a new spot: ", rating.shopName)
             detail.text = "Shop #\(number) · \(age)"
         case .revisit, .review:
-            headline.attributedText = Self.headline(item.author.name, " is back at ", rating.shopName)
+            headline.attributedText = Self.headline(item.displayName, item.isOwn ? " are back at " : " is back at ", rating.shopName)
             detail.text = "Rated \(String(format: "%.1f", rating.score)) · \(age)"
         }
     }

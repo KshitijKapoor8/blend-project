@@ -167,6 +167,10 @@ final class SocialBlendViewTests: XCTestCase {
         try await Task.sleep(for: .seconds(1))
         XCTAssertEqual(tabs.viewControllers?.compactMap { $0.tabBarItem.title }, ["Discover", "Feed", "Blend", "Friends", "Profile"])
         XCTAssertTrue((tabs.selectedViewController as? UINavigationController)?.topViewController is BlendViewController)
+        tabs.openFriends()
+        let friends = tabs.selectedViewController as? UINavigationController
+        XCTAssertTrue(friends?.topViewController is FriendsViewController, "Friend profiles require a navigation stack")
+        XCTAssertEqual(friends?.tabBarItem.tag, 3)
         // Leave the active tab hierarchy attached, matching normal app lifetime.
     }
 }

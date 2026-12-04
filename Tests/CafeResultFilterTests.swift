@@ -26,6 +26,16 @@ struct CafeResultFilterTests {
         precondition(names("", .notSaved).count == 3)
         precondition(CafeResultFilter.apply([], query: "", visit: .all, ratedShopIDs: saved).isEmpty)
         precondition(CafeIdentity.shopID(for: first.mapItem) != CafeIdentity.shopID(for: second.mapItem))
+        let street = MKMapItem(location: CLLocation(latitude: 30.31, longitude: -97.74),
+                               address: MKAddress(fullAddress: "211 San Antonio St, Austin, TX", shortAddress: nil))
+        street.name = "Walk-Up"
+        let addressed = NearbyCafe(mapItem: street, distanceMeters: 400)
+        func found(_ query: String, _ field: CafeSearchField) -> Int {
+            CafeResultFilter.apply(cafes + [addressed], query: query, visit: .all, ratedShopIDs: [], field: field).count
+        }
+        precondition(found("san antonio", .address) == 1)
+        precondition(found("san antonio", .name) == 0)
+        precondition(found("Coffee", .address) == 0)
         print("Cafe filter checks passed.")
     }
 }

@@ -246,7 +246,8 @@ final class FriendsViewController: UIViewController, UITableViewDataSource, UITa
         let incoming = pending.filter { $0.recipient == user }
         let outgoing = pending.filter { $0.sender == user }
         tabs.setTitle(incoming.isEmpty ? "Requests" : "Requests (\(incoming.count))", forSegmentAt: Mode.requests.rawValue)
-        tabBarItem.badgeValue = incoming.isEmpty ? nil : String(incoming.count)
+        // The tab shows the navigation controller's item, not this screen's.
+        navigationController?.tabBarItem.badgeValue = incoming.isEmpty ? nil : String(incoming.count)
 
         let guidance: String
         sections = []
@@ -255,7 +256,7 @@ final class FriendsViewController: UIViewController, UITableViewDataSource, UITa
             let friends = sorted.filter { $0.status == .accepted }
             if !friends.isEmpty { sections = [(nil, friends.map(Row.connection))] }
             guidance = friends.isEmpty ? "No friends yet. Open Find to connect by username."
-                : "\(friends.count) \(friends.count == 1 ? "friend" : "friends") · Tap a friend for options."
+                : "\(friends.count) \(friends.count == 1 ? "friend" : "friends") · Tap a friend to see their profile."
         case .requests:
             if !incoming.isEmpty { sections.append(("Received", incoming.map(Row.connection))) }
             if !outgoing.isEmpty { sections.append(("Sent", outgoing.map(Row.connection))) }
@@ -339,6 +340,11 @@ final class FriendsViewController: UIViewController, UITableViewDataSource, UITa
     }
 
     private func showActions(for link: FriendConnection, user: String) {
+        if link.status == .accepted {
+            navigationController?.pushViewController(
+                FriendProfileViewController(connection: link, user: user), animated: true)
+            return
+        }
         let alert = UIAlertController(title: name(for: link), message: nil, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Close", style: .cancel))
         if link.status == .pending && link.recipient == user {
@@ -346,7 +352,7 @@ final class FriendsViewController: UIViewController, UITableViewDataSource, UITa
                 self?.change { service, _ in try await service.accept(link) }
             })
         }
-        let removal = link.status == .accepted ? "Remove friend" : link.sender == user ? "Cancel request" : "Decline request"
+        let removal = link.sender == user ? "Cancel request" : "Decline request"
         alert.addAction(UIAlertAction(title: removal, style: .destructive) { [weak self] _ in
             self?.change { service, _ in try await service.remove(link) }
         })

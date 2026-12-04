@@ -90,7 +90,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
         for ratingView in ratingViews where categoryKeys.indices.contains(ratingView.tag) {
             ratings[categoryKeys[ratingView.tag]] = Double(ratingView.rating)
         }
-        return BlendScore.weightedAverage(ratings: ratings) ?? 0
+        return BlendScore.starAverage(ratings: ratings) ?? 0
     }
 
     private func updateScore() {
@@ -133,6 +133,11 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
         }
         guard loadedRatingUserID == uid else {
             loadExistingRating()
+            return
+        }
+
+        guard ratingViews.contains(where: { $0.rating > 0 }) else {
+            showMessage("Add a rating", "Give at least one category a star before posting.")
             return
         }
 
@@ -198,8 +203,9 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
             "shopId": shopId,
             "shopName": shopName,
             "ratings": categories,
+            "inSummary": true,
             "score": (blendScore * 10).rounded() / 10,
-            "scoreMethod": "weightedAverage-v1",
+            "scoreMethod": "weightedAverage-blank-categories-v2",
             "scoreWeights": BlendScore.defaultWeights,
             "comment": commentTextView.text.trimmingCharacters(in: .whitespacesAndNewlines),
             "updatedAt": FieldValue.serverTimestamp()
@@ -210,7 +216,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
         }
 
         let userRef = db.collection("users").document(uid)
-        ratingRef.getDocument { [weak self] snapshot, error in
+        ratingRef.getDocument(source: .server) { [weak self] snapshot, error in
             guard let self = self else { return }
             if let error = error { return completion(error) }
 
@@ -219,10 +225,14 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
                 batch.setData(data, forDocument: ratingRef, merge: true)
             } else {
                 // First rating of this shop counts as a new shop visited.
+                data[VisitCount.field] = 1
                 data["createdAt"] = FieldValue.serverTimestamp()
                 batch.setData(data, forDocument: ratingRef)
                 batch.setData(["shopsVisitedCount": FieldValue.increment(Int64(1))], forDocument: userRef, merge: true)
             }
+            // Keep the shop's totals in step with this rating.
+            let before = ShopService.countedRatings(in: snapshot?.data())
+            ShopService.add(ShopSummary.change(from: before, to: categories), for: self.shopId, to: batch)
             batch.commit(completion: completion)
         }
     }
