@@ -95,6 +95,20 @@ final class CafeMapView: MKMapView, MKMapViewDelegate {
                           animated: animated)
     }
 
+    /// Frames these cafés, wherever they are.
+    func frame(_ cafes: [NearbyCafe]) {
+        guard bounds.width > 48, bounds.height > 48, !cafes.isEmpty else { return }
+        let rect = cafes.reduce(MKMapRect.null) {
+            $0.union(
+                MKMapRect(
+                    origin: MKMapPoint($1.mapItem.location.coordinate),
+                    size: MKMapSize(width: 1, height: 1)))
+        }
+        setVisibleMapRect(
+            rect.insetBy(dx: -2_000, dy: -2_000),
+            edgePadding: UIEdgeInsets(top: 32, left: 32, bottom: 32, right: 32), animated: false)
+    }
+
     func showCafes(_ cafes: [NearbyCafe]) {
         removeAnnotations(annotations)
         addAnnotations(cafes.map(CafePin.init))

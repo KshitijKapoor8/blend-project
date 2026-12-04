@@ -9,7 +9,9 @@ final class FriendsService {
     }
 
     private let db = Firestore.firestore()
+    private static var remembered: (user: String, friends: [FriendProfile], date: Date)?
     private var directory: CollectionReference { db.collection("friendDirectory") }
+    private var sharedProfiles: CollectionReference { db.collection("friendProfiles") }
     private var connections: CollectionReference { db.collection("friendConnections") }
 
     func overview(for user: String) async throws -> Overview {
@@ -23,7 +25,7 @@ final class FriendsService {
             Filter.whereField("sender", isEqualTo: user),
             Filter.whereField("recipient", isEqualTo: user)
         ])).getDocuments(source: .server)
-        return snapshot.documents.compactMap { doc -> FriendConnection? in
+        let links = snapshot.documents.compactMap { doc -> FriendConnection? in
             let data = doc.data()
             guard let sender = data["sender"] as? String,
                   let recipient = data["recipient"] as? String,
@@ -35,6 +37,37 @@ final class FriendsService {
                   let status = FriendConnection.Status(rawValue: rawStatus) else { return nil }
             return FriendConnection(id: doc.documentID, sender: sender, recipient: recipient, status: status,
                                     senderProfile: senderProfile, recipientProfile: recipientProfile)
+        }
+        Self.remembered = (user, links.filter { $0.status == .accepted }.map { $0.otherProfile(than: user) }, Date())
+        return links
+    }
+
+    /// Friends, remembered for five minutes so opening several cafés doesn't reload the list each time.
+    func acceptedFriends(for user: String) async throws -> [FriendProfile] {
+        if let saved = Self.remembered, saved.user == user, Date().timeIntervalSince(saved.date) < 300 {
+            return saved.friends
+        }
+        return try await connectionsForUser(user).filter { $0.status == .accepted }.map { $0.otherProfile(than: user) }
+    }
+
+    static func forgetFriends() { remembered = nil }
+
+    /// The part of a friend's profile they share with friends. Nil if they haven't published it yet.
+    func sharedProfile(of friend: String) async throws -> (bio: String, photoURL: URL?)? {
+        guard let data = try await sharedProfiles.document(friend).getDocument(source: .server).data() else { return nil }
+        let photo = (data["photoURL"] as? String).flatMap(URL.init(string:))
+        return (data["bio"] as? String ?? "", photo)
+    }
+
+    /// Copies the user's bio and photo to where friends can read them. `users` stays private because it
+    /// also holds email, phone and location. Failures are ignored; this runs again at the next launch.
+    func publishSharedProfile(for user: String) {
+        Task {
+            guard let data = try? await db.collection("users").document(user).getDocument(source: .server).data() else { return }
+            try? await sharedProfiles.document(user).setData([
+                "bio": data["bio"] as? String ?? "",
+                "photoURL": data["photoURL"] as? String ?? ""
+            ])
         }
     }
 
@@ -118,10 +151,12 @@ final class FriendsService {
 
     func accept(_ connection: FriendConnection) async throws {
         try await connections.document(connection.id).updateData(["status": FriendConnection.Status.accepted.rawValue])
+        Self.forgetFriends()
     }
 
     func remove(_ connection: FriendConnection) async throws {
         try await connections.document(connection.id).delete()
+        Self.forgetFriends()
     }
 
     private func directoryProfile(_ id: String) async throws -> FriendProfile {

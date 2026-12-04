@@ -196,6 +196,16 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
     }
 
+    // The bio and photo a user shares with friends. Kept apart from /users, which holds email and phone.
+    match /friendProfiles/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || acceptedFriend(uid));
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['bio', 'photoURL'])
+        && request.resource.data.bio is string && request.resource.data.bio.size() <= 2000
+        && request.resource.data.photoURL is string && request.resource.data.photoURL.size() <= 2000;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
     // Deny everything else
     match /{document=**} {
       allow read, write: if false;

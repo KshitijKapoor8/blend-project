@@ -34,6 +34,10 @@ struct FeedItemTests {
         assert(FeedItem.build(from: ratings, authors: authors, limit: 2).count == 2)
         assert(FeedItem.build(from: ratings, authors: [:]).isEmpty)
 
+        let mixed = FeedItem.build(from: ratings, authors: authors, user: "p")
+        assert(mixed.first { $0.rating.id == "first" }?.displayName == "You", "Own ratings say You")
+        assert(mixed.first { $0.rating.id == "review" }?.displayName == "Karnika Choudhury")
+
         let chips = FeedItem(rating: rating("c", by: "k", created: 0, categories:
             ["seating": 4, "vibe": 5, "product": 5, "location": 2, "service": 0]), author: authors["k"]!, kind: .review)
         assert(chips.topCategories.map(\.name) == ["Product", "Vibe", "Seating"], "Highest first, ties in Rate order, at most 3")

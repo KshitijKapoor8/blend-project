@@ -135,6 +135,7 @@ class SettingsViewController: UIViewController, UITextViewDelegate {
                 if let error = error {
                     self.showMessage("Save failed", error.localizedDescription)
                 } else {
+                    FriendsService().publishSharedProfile(for: user.uid)
                     self.navigationController?.popViewController(animated: true)
                 }
             }
@@ -198,6 +199,7 @@ extension SettingsViewController: PHPickerViewControllerDelegate {
                 print("Error updating Firestore: \(error.localizedDescription)")
             } else {
                 print("Successfully updated photoURL!")
+                FriendsService().publishSharedProfile(for: uid)
             }
         }
     }

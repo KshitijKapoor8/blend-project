@@ -1,13 +1,16 @@
 import UIKit
 
-/// A read-only view of the exact rating snapshot already loaded by Profile.
+/// A read-only view of a rating already loaded by Profile or a friend's profile.
 final class SavedRatingViewController: UIViewController {
     private let rating: [String: Any]
     private let updatedAt: Date?
+    /// The friend who wrote it; nil for the signed-in user's own rating.
+    private let author: String?
 
-    init(rating: [String: Any], updatedAt: Date?) {
+    init(rating: [String: Any], updatedAt: Date?, author: String? = nil) {
         self.rating = rating
         self.updatedAt = updatedAt
+        self.author = author
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -27,11 +30,12 @@ final class SavedRatingViewController: UIViewController {
 
         let heading = label(rating["shopName"] as? String ?? "Coffee shop", style: .title1)
         heading.accessibilityTraits = .header
+        let owner = author.map { "\($0)’s" } ?? "Your"
         let score: String
         if let value = (rating["score"] as? NSNumber)?.doubleValue, value.isFinite, (0...5).contains(value) {
-            score = String(format: "Your rating: %.1f / 5", value)
+            score = "\(owner) rating: " + String(format: "%.1f / 5", value)
         } else {
-            score = "Your rating: Not recorded"
+            score = "\(owner) rating: Not recorded"
         }
         let scores = UIStackView()
         scores.axis = .vertical
@@ -47,19 +51,33 @@ final class SavedRatingViewController: UIViewController {
             scores.addArrangedSubview(label("\(name): \(text)", style: .body))
         }
 
-        let commentHeading = label("Your comment", style: .headline)
+        let commentHeading = label("\(owner) comment", style: .headline)
         commentHeading.accessibilityTraits = .header
         let comment = rating["comment"] as? String ?? ""
         let commentLabel = label(comment.isEmpty ? "No comment added." : comment, style: .body)
         commentLabel.accessibilityIdentifier = "savedRatingComment"
 
-        var items: [UIView] = [back, label("BLEND · YOUR SAVED REVIEW", style: .caption1),
+        var items: [UIView] = [back, label(author.map { "BLEND · \($0.uppercased())’S REVIEW" } ?? "BLEND · YOUR SAVED REVIEW", style: .caption1),
                                heading, label(score, style: .headline), scores, commentHeading, commentLabel]
         if let updatedAt {
             items.append(label("Last updated " + updatedAt.formatted(date: .abbreviated, time: .shortened),
                                style: .footnote))
         }
-        if let image = CachedCafePhoto.image(for: rating["photoURL"] as? String) {
+        let friendPhoto = UIImageView()
+        if author != nil {
+            if let value = rating["photoURL"] as? String, let url = URL(string: value) {
+                friendPhoto.contentMode = .scaleAspectFit
+                friendPhoto.heightAnchor.constraint(equalToConstant: 220).isActive = true
+                friendPhoto.isAccessibilityElement = true
+                friendPhoto.accessibilityLabel = "\(owner) review photo"
+                friendPhoto.isHidden = true
+                items.append(friendPhoto)
+                Task {
+                    friendPhoto.image = await FeedImageLoader.shared.image(for: url)
+                    friendPhoto.isHidden = friendPhoto.image == nil
+                }
+            }
+        } else if let image = CachedCafePhoto.image(for: rating["photoURL"] as? String) {
             let photo = UIImageView(image: image)
             photo.contentMode = .scaleAspectFit
             photo.clipsToBounds = true
