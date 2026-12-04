@@ -20,11 +20,11 @@ final class FriendsService {
         return Overview(discoverable: own.exists, connections: links)
     }
 
-    func connectionsForUser(_ user: String) async throws -> [FriendConnection] {
+    func connectionsForUser(_ user: String, source: FirestoreSource = .server) async throws -> [FriendConnection] {
         let snapshot = try await connections.whereFilter(Filter.orFilter([
             Filter.whereField("sender", isEqualTo: user),
             Filter.whereField("recipient", isEqualTo: user)
-        ])).getDocuments(source: .server)
+        ])).getDocuments(source: source)
         let links = snapshot.documents.compactMap { doc -> FriendConnection? in
             let data = doc.data()
             guard let sender = data["sender"] as? String,
@@ -38,7 +38,10 @@ final class FriendsService {
             return FriendConnection(id: doc.documentID, sender: sender, recipient: recipient, status: status,
                                     senderProfile: senderProfile, recipientProfile: recipientProfile)
         }
-        Self.remembered = (user, links.filter { $0.status == .accepted }.map { $0.otherProfile(than: user) }, Date())
+        // Cached Blend reads must not refresh the server-backed friend list's freshness.
+        if source != .cache {
+            Self.remembered = (user, links.filter { $0.status == .accepted }.map { $0.otherProfile(than: user) }, Date())
+        }
         return links
     }
 

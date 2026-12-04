@@ -11,6 +11,17 @@ final class MainTabBarController: UITabBarController {
         }
     }
 
+    private static func blendIcon() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 28, height: 22)).image { _ in
+            UIColor.black.setStroke()
+            for x in [0.0, 10.0] {
+                let circle = UIBezierPath(ovalIn: CGRect(x: x, y: 2, width: 18, height: 18))
+                circle.lineWidth = 1.5
+                circle.stroke()
+            }
+        }.withRenderingMode(.alwaysTemplate)
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         if let uid = Auth.auth().currentUser?.uid {
@@ -23,15 +34,19 @@ final class MainTabBarController: UITabBarController {
         let feed = FeedViewController()
         feed.tabBarItem = UITabBarItem(title: "Feed", image: UIImage(systemName: "line.3.horizontal"), tag: 1)
 
+        let blend = BlendNavigationController(rootViewController: BlendViewController())
+        blend.setNavigationBarHidden(true, animated: false)
+        blend.tabBarItem = UITabBarItem(title: "Blend", image: Self.blendIcon(), tag: 2)
+
         let friends = BlendNavigationController(rootViewController: FriendsViewController())
         friends.setNavigationBarHidden(true, animated: false)
-        friends.tabBarItem = UITabBarItem(title: "Friends", image: UIImage(systemName: "person.2"), tag: 2)
+        friends.tabBarItem = UITabBarItem(title: "Friends", image: UIImage(systemName: "person.2"), tag: 3)
 
         let profile = storyboard!.instantiateViewController(withIdentifier: "Profile")
         let profileNavigation = BlendNavigationController(rootViewController: profile)
         profileNavigation.setNavigationBarHidden(true, animated: false)
-        profileNavigation.tabBarItem = UITabBarItem(title: "Profile", image: UIImage(systemName: "person"), tag: 3)
-        viewControllers = [discover, feed, friends, profileNavigation]
+        profileNavigation.tabBarItem = UITabBarItem(title: "Profile", image: UIImage(systemName: "person"), tag: 4)
+        viewControllers = [discover, feed, blend, friends, profileNavigation]
         tabBar.tintColor = .blendEspresso
         let appearance = UITabBarAppearance()
         appearance.configureWithOpaqueBackground()

@@ -193,7 +193,8 @@ class ProfileViewController: UIViewController {
         let rating = document.data()
         guard let uid = Auth.auth().currentUser?.uid, rating["userId"] as? String == uid else { return }
         let page = SavedRatingViewController(
-            rating: rating, updatedAt: (rating["updatedAt"] as? Timestamp)?.dateValue()
+            rating: rating, updatedAt: (rating["updatedAt"] as? Timestamp)?.dateValue(),
+            ratingID: document.documentID
         )
         navigationController?.pushViewController(page, animated: true)
     }

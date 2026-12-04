@@ -1,15 +1,18 @@
 import UIKit
+import FirebaseAuth
 
 /// A read-only view of a rating already loaded by Profile or a friend's profile.
 final class SavedRatingViewController: UIViewController {
     private let rating: [String: Any]
     private let updatedAt: Date?
+    private let ratingID: String?
     /// The friend who wrote it; nil for the signed-in user's own rating.
     private let author: String?
 
-    init(rating: [String: Any], updatedAt: Date?, author: String? = nil) {
+    init(rating: [String: Any], updatedAt: Date?, ratingID: String? = nil, author: String? = nil) {
         self.rating = rating
         self.updatedAt = updatedAt
+        self.ratingID = ratingID
         self.author = author
         super.init(nibName: nil, bundle: nil)
     }
@@ -91,6 +94,20 @@ final class SavedRatingViewController: UIViewController {
                                style: .footnote))
         }
 
+        if ratingID != nil {
+            let comments = UIButton(type: .system)
+            var config = UIButton.Configuration.tinted()
+            config.title = "Read or reply to comments"
+            config.image = UIImage(systemName: "bubble.left")
+            config.imagePadding = 8
+            config.baseBackgroundColor = .blendLatte
+            config.baseForegroundColor = .blendEspresso
+            comments.configuration = config
+            comments.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            comments.addTarget(self, action: #selector(openComments), for: .touchUpInside)
+            items.append(comments)
+        }
+
         let stack = UIStackView(arrangedSubviews: items)
         stack.axis = .vertical
         stack.spacing = 20
@@ -110,6 +127,13 @@ final class SavedRatingViewController: UIViewController {
             stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -20),
             stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -40)
         ])
+    }
+
+    @objc private func openComments() {
+        guard let ratingID, let uid = Auth.auth().currentUser?.uid,
+              rating["userId"] as? String == uid else { return }
+        let thread = FeedCommentsViewController(ratingID: ratingID, ownerID: uid, viewer: uid, names: [:])
+        present(UINavigationController(rootViewController: thread), animated: true)
     }
 
     private func label(_ text: String, style: UIFont.TextStyle) -> UILabel {

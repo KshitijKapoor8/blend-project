@@ -1,4 +1,5 @@
 import Foundation
+import FirebaseAuth
 import FirebaseFirestore
 
 @MainActor
@@ -34,6 +35,14 @@ final class FeedService {
         return FeedItem.build(from: ratings, authors: authors, user: user)
     }
 
+    /// Adds or removes the user from a friend's rating likes. Doesn't change updatedAt, so the post keeps its place.
+    func setLiked(_ liked: Bool, ratingId: String, user: String) async throws {
+        guard Auth.auth().currentUser?.uid == user else { throw FriendsError.discoveryUnavailable }
+        try await db.collection("ratings").document(ratingId).updateData([
+            "likedBy": liked ? FieldValue.arrayUnion([user]) : FieldValue.arrayRemove([user])
+        ])
+    }
+
     /// One friend's ratings, newest first.
     func ratings(by friend: String) async throws -> [FeedRating] {
         let snapshot = try await db.collection("ratings")
@@ -58,8 +67,7 @@ final class FeedService {
             categories: data["ratings"] as? [String: Int] ?? [:],
             comment: comment,
             photoURL: (data["photoURL"] as? String).flatMap(URL.init(string:)),
-            likeCount: (data["likeCount"] as? NSNumber)?.intValue ?? 0,
-            commentCount: (data["commentCount"] as? NSNumber)?.intValue ?? 0,
+            likedBy: data["likedBy"] as? [String] ?? [],
             createdAt: createdAt,
             updatedAt: updatedAt
         )

@@ -9,11 +9,11 @@ struct FeedRating {
     let categories: [String: Int]
     let comment: String
     let photoURL: URL?
-    let likeCount: Int
-    let commentCount: Int
+    var likedBy: [String]
     let createdAt: Date
     let updatedAt: Date
 
+    var likeCount: Int { Set(likedBy).count }
     /// The fields the full review page shows. Blank categories are left out.
     var reviewData: [String: Any] {
         var data: [String: Any] = ["shopName": shopName, "score": score, "comment": comment,
@@ -34,7 +34,7 @@ struct FeedItem {
         case revisit
     }
 
-    let rating: FeedRating
+    var rating: FeedRating
     let author: FriendProfile
     let kind: Kind
     /// Written by the signed-in user.
@@ -86,7 +86,7 @@ struct FeedItem {
         .map { $0 }
     }
 
-    /// Short age like "Now", "5m", "2h", "Yesterday", "3d" or "Nov 2".
+    /// Shorted version of ages
     static func shortAge(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
         let seconds = max(0, now.timeIntervalSince(date))
         switch seconds {

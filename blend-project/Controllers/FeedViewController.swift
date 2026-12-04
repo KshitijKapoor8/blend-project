@@ -10,6 +10,8 @@ final class FeedViewController: UIViewController, UITableViewDataSource {
     private var user: String?
     private var busy = false
     private var errorMessage: String?
+    private var loadRequest = UUID()
+    private var likesInFlight: [String: UUID] = [:]
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -79,6 +81,9 @@ final class FeedViewController: UIViewController, UITableViewDataSource {
         if account != user {
             user = account
             items = []
+            likesInFlight = [:]
+            loadRequest = UUID()
+            busy = false
         }
         reload()
     }
@@ -88,12 +93,14 @@ final class FeedViewController: UIViewController, UITableViewDataSource {
     }
 
     @objc private func reload() {
-        guard !busy else { return }
+        guard !busy, likesInFlight.isEmpty else { refresh.endRefreshing(); return }
         guard let user, Auth.auth().currentUser?.uid == user else {
             refresh.endRefreshing()
             render()
             return
         }
+        let request = UUID()
+        loadRequest = request
         busy = true
         errorMessage = nil
         render()
@@ -101,8 +108,10 @@ final class FeedViewController: UIViewController, UITableViewDataSource {
             guard let self else { return }
             do {
                 let loaded = try await self.service.items(for: user)
-                if Auth.auth().currentUser?.uid == user { self.items = loaded }
+                guard self.loadRequest == request, Auth.auth().currentUser?.uid == user else { return }
+                self.items = loaded
             } catch {
+                guard self.loadRequest == request, Auth.auth().currentUser?.uid == user else { return }
                 self.errorMessage = "Couldn't load your feed. Pull down to try again."
             }
             self.busy = false
@@ -127,17 +136,67 @@ final class FeedViewController: UIViewController, UITableViewDataSource {
         table.reloadData()
     }
 
+    private func toggleLike(_ ratingId: String) {
+        guard let user, Auth.auth().currentUser?.uid == user, likesInFlight[ratingId] == nil,
+              let item = items.first(where: { $0.rating.id == ratingId }) else { return }
+        let liked = !item.rating.likedBy.contains(user)
+        let request = UUID()
+        likesInFlight[ratingId] = request
+        setLiked(liked, ratingId: ratingId, user: user)
+        Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if self.likesInFlight[ratingId] == request {
+                    self.likesInFlight.removeValue(forKey: ratingId)
+                    if let index = self.items.firstIndex(where: { $0.rating.id == ratingId }) {
+                        self.table.reconfigureRows(at: [IndexPath(row: index, section: 0)])
+                    }
+                }
+            }
+            do {
+                try await self.service.setLiked(liked, ratingId: ratingId, user: user)
+            } catch {
+                guard self.user == user, Auth.auth().currentUser?.uid == user else { return }
+                self.setLiked(!liked, ratingId: ratingId, user: user)
+                self.showMessage("Couldn't update like", "Check your connection or friendship and try again.")
+            }
+        }
+    }
+
+    private func openComments(_ item: FeedItem) {
+        guard let user, Auth.auth().currentUser?.uid == user else { return }
+        var names: [String: String] = [:]
+        for post in items { names[post.author.id] = post.author.name }
+        let page = FeedCommentsViewController(ratingID: item.rating.id, ownerID: item.rating.userId,
+                                               viewer: user, names: names)
+        present(UINavigationController(rootViewController: page), animated: true)
+    }
+
+    /// Updates one post right away, without waiting for Firestore.
+    private func setLiked(_ liked: Bool, ratingId: String, user: String) {
+        guard self.user == user, Auth.auth().currentUser?.uid == user,
+              let index = items.firstIndex(where: { $0.rating.id == ratingId }) else { return }
+        items[index].rating.likedBy.removeAll { $0 == user }
+        if liked { items[index].rating.likedBy.append(user) }
+        table.reconfigureRows(at: [IndexPath(row: index, section: 0)])
+    }
+
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { items.count }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let item = items[indexPath.row]
         if item.kind == .review {
             let cell = tableView.dequeueReusableCell(withIdentifier: FeedReviewCell.identifier, for: indexPath) as! FeedReviewCell
-            cell.configure(with: item)
+            cell.configure(with: item, viewer: user, likePending: likesInFlight[item.rating.id] != nil)
+            let ratingId = item.rating.id
+            cell.onLike = { [weak self] in self?.toggleLike(ratingId) }
+            cell.onComment = { [weak self] in self?.openComments(item) }
             return cell
         }
         let cell = tableView.dequeueReusableCell(withIdentifier: FeedActivityCell.identifier, for: indexPath) as! FeedActivityCell
-        cell.configure(with: item)
+        cell.configure(with: item, viewer: user, likePending: likesInFlight[item.rating.id] != nil)
+        cell.onLike = { [weak self] in self?.toggleLike(item.rating.id) }
+        cell.onComment = { [weak self] in self?.openComments(item) }
         return cell
     }
 }

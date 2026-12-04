@@ -598,7 +598,7 @@
         <!--Main Tab Bar Controller-->
         <scene sceneID="nfT-LL-dGn">
             <objects>
-                <tabBarController id="6TU-fu-Z4Y" customClass="MainTabBarController" customModule="blend_project" customModuleProvider="target" sceneMemberID="viewController">
+                <tabBarController storyboardIdentifier="MainTabs" id="6TU-fu-Z4Y" customClass="MainTabBarController" customModule="blend_project" customModuleProvider="target" sceneMemberID="viewController">
                     <tabBar key="tabBar" contentMode="scaleToFill" id="Jj3-wl-dhO">
                         <rect key="frame" x="0.0" y="793" width="393" height="59"/>
                         <autoresizingMask key="autoresizingMask"/>
@@ -1027,32 +1027,6 @@
                                                     </userDefinedRuntimeAttribute>
                                                 </userDefinedRuntimeAttributes>
                                             </view>
-                                            <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="pLs-fK-TvI">
-                                                <rect key="frame" x="0.0" y="471" width="353" height="44"/>
-                                                <color key="backgroundColor" name="Card"/>
-                                                <constraints>
-                                                    <constraint firstAttribute="height" constant="44" id="Ut2-Hu-qSG"/>
-                                                </constraints>
-                                                <fontDescription key="fontDescription" type="system" weight="semibold" pointSize="15"/>
-                                                <color key="tintColor" name="Ink"/>
-                                                <state key="normal" title="Rate a coffee shop">
-                                                    <color key="titleColor" name="Ink"/>
-                                                </state>
-                                                <userDefinedRuntimeAttributes>
-                                                    <userDefinedRuntimeAttribute type="number" keyPath="cornerRadius">
-                                                        <real key="value" value="8"/>
-                                                    </userDefinedRuntimeAttribute>
-                                                    <userDefinedRuntimeAttribute type="number" keyPath="borderWidth">
-                                                        <real key="value" value="1"/>
-                                                    </userDefinedRuntimeAttribute>
-                                                    <userDefinedRuntimeAttribute type="color" keyPath="borderColor">
-                                                        <color key="value" name="Line"/>
-                                                    </userDefinedRuntimeAttribute>
-                                                </userDefinedRuntimeAttributes>
-                                                <connections>
-                                                    <segue destination="mRf-zS-2ma" kind="show" id="qfF-5O-aoR"/>
-                                                </connections>
-                                            </button>
                                         </subviews>
                                     </stackView>
                                 </subviews>
