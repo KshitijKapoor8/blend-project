@@ -88,7 +88,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
         for ratingView in ratingViews where categoryKeys.indices.contains(ratingView.tag) {
             ratings[categoryKeys[ratingView.tag]] = Double(ratingView.rating)
         }
-        return BlendScore.weightedAverage(ratings: ratings) ?? 0
+        return BlendScore.starAverage(ratings: ratings) ?? 0
     }
 
     private func updateScore() {
@@ -127,6 +127,11 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
         }
         guard loadedRatingUserID == uid else {
             loadExistingRating()
+            return
+        }
+
+        guard ratingViews.contains(where: { $0.rating > 0 }) else {
+            showMessage("Add a rating", "Give at least one category a star before posting.")
             return
         }
 
@@ -194,7 +199,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
             "ratings": categories,
             "inSummary": true,
             "score": (blendScore * 10).rounded() / 10,
-            "scoreMethod": "weightedAverage-v1",
+            "scoreMethod": "weightedAverage-blank-categories-v2",
             "scoreWeights": BlendScore.defaultWeights,
             "comment": commentTextView.text.trimmingCharacters(in: .whitespacesAndNewlines),
             "updatedAt": FieldValue.serverTimestamp()

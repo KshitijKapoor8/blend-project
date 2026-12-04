@@ -77,11 +77,15 @@ change `BlendScore.defaultWeights` to tune them. The pure scoring function
 also accepts custom weights for future personalized scoring.
 
 The Rate screen previews the weighted score and saves that same score (rounded
-to one decimal) with `scoreMethod: weightedAverage-v1` and `scoreWeights`.
-Existing ratings retain their previous score until edited and posted again.
+to one decimal) with `scoreMethod: weightedAverage-blank-categories-v2` and `scoreWeights`.
+Zero stars in the rating form mean a blank category and are excluded, matching community averages.
+At least one category must be rated before posting. Existing ratings with category data
+are recalculated for display; stored documents are only changed when edited and posted again.
 This adds category scoring, not a café recommendation or user matching system.
-Missing categories are excluded and remaining weights are normalized; explicit
-zero ratings count. Invalid ratings or weights and zero total weight return no score.
+The general `weightedAverage` math helper still accepts explicit zero values; café star
+controls use `starAverage` to exclude blank zero-star categories first. Missing categories
+are excluded and remaining weights are normalized. Invalid ratings or weights and zero
+total weight return no score.
 
 Run the deterministic scoring checks:
 

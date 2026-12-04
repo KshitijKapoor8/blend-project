@@ -35,6 +35,16 @@ struct BlendScoreTests {
         for invalid in [-1.0, Double.nan, Double.infinity] {
             precondition(BlendScore.weightedAverage(ratings: ["product": 5], weights: ["product": invalid]) == nil)
         }
+        let blanks: [String: Double] = ["product": 5, "vibe": 0, "service": 0, "seating": 0, "location": 0]
+        check(BlendScore.starAverage(ratings: blanks), 5, "Blank stars do not lower the café score")
+        check(BlendScore.starAverage(ratings: ["product": 5, "vibe": 1, "service": 0]),
+              2.25 / 0.65, "Partially rated categories use the same weights")
+        precondition(BlendScore.starAverage(ratings: ["product": 0]) == nil)
+        precondition(BlendScore.starAverage(ratings: ["product": -1, "vibe": 5]) == nil)
+        check(BlendScore.savedRatingScore(["ratings": blanks.mapValues(Int.init), "score": 2]),
+              5, "Older scores display consistently without a database rewrite")
+        check(BlendScore.savedRatingScore(["score": 3.2]), 3.2, "Preserve scores without category data")
+        check(BlendScore.savedRatingScore(["ratings": ["product": 0], "score": 2]), 0, "All blanks cannot reuse a stale score")
         // Unlike cosine similarity, absolute rating values affect the score.
         check(BlendScore.weightedAverage(ratings: ["product": 1, "vibe": 1]), 1, "Low ratings")
         check(BlendScore.weightedAverage(ratings: ["product": 5, "vibe": 5]), 5, "High ratings")

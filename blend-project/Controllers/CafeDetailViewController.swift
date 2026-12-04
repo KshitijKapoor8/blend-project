@@ -220,7 +220,7 @@ final class CafeDetailViewController: UIViewController {
 
     /// Without a rating, only the Rate button shows.
     private func showOwnRating(_ data: [String: Any]?) {
-        let score = (data?["score"] as? NSNumber)?.doubleValue
+        let score = data.flatMap { BlendScore.savedRatingScore($0) }
         let hasRating = score != nil
         personalCard.isHidden = !hasRating
         visitButton.isHidden = !hasRating
