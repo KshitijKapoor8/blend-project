@@ -46,7 +46,7 @@ final class FeedService {
         let data = doc.data()
         guard let userId = data["userId"] as? String,
               let shopName = data["shopName"] as? String,
-              let score = (data["score"] as? NSNumber)?.doubleValue,
+              let score = BlendScore.savedRatingScore(data),
               let updatedAt = (data["updatedAt"] as? Timestamp)?.dateValue() else { return nil }
         let createdAt = (data["createdAt"] as? Timestamp)?.dateValue() ?? updatedAt
         let comment = (data["comment"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

@@ -32,7 +32,7 @@ final class SavedRatingViewController: UIViewController {
         heading.accessibilityTraits = .header
         let owner = author.map { "\($0)’s" } ?? "Your"
         let score: String
-        if let value = (rating["score"] as? NSNumber)?.doubleValue, value.isFinite, (0...5).contains(value) {
+        if let value = BlendScore.savedRatingScore(rating) {
             score = "\(owner) rating: " + String(format: "%.1f / 5", value)
         } else {
             score = "\(owner) rating: Not recorded"

@@ -29,6 +29,12 @@ struct ShopSummaryTests {
         assert(ShopSummary.change(from: stars(1, 2, 3, 4, 5), to: stars(1, 2, 3, 4, 5)).isEmpty, "Unchanged rating, nothing to write")
         assert(!ShopSummary.change(from: nil, to: stars(0, 0, 0, 0, 0)).isEmpty, "Still counts as a rating")
 
+        // Regression: one person's score must equal the community score for that one rating.
+        for partial in [stars(5, 0, 0, 0, 0), stars(5, 1, 0, 0, 0), stars(0, 4, 3, 0, 2), stars(5, 4, 3, 2, 1)] {
+            let own = BlendScore.starAverage(ratings: partial.mapValues(Double.init))!
+            let community = empty.applying(ShopSummary.change(from: nil, to: partial)).weightedScore!
+            assert(abs(own - community) < 0.000001, "Personal and community scores handle blanks consistently")
+        }
         let uneven = empty.applying(ShopSummary.change(from: nil, to: stars(5, 1, 0, 0, 0)))
         assert(abs(uneven.weightedScore! - (5 * 0.40 + 1 * 0.25) / 0.65) < 0.0001, "Weighted like one rating, blanks skipped")
         assert(uneven.adding(uneven).count == 2 && uneven.adding(empty) .count == 1)

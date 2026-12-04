@@ -135,7 +135,7 @@ final class ProfileRatingCell: UICollectionViewCell {
         self.onDelete = onDelete
         let shop = rating["shopName"] as? String ?? "Unknown shop"
         name.text = shop
-        score.text = String(format: "★ %.1f", (rating["score"] as? NSNumber)?.doubleValue ?? 0)
+        score.text = String(format: "★ %.1f", BlendScore.savedRatingScore(rating) ?? 0)
         date.text = updatedAt?.formatted(date: .abbreviated, time: .omitted)
         let written = (rating["comment"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         comment.text = "“\(written)”"
