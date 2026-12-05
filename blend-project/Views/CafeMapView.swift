@@ -50,7 +50,7 @@ final class CafeMapView: MKMapView, MKMapViewDelegate {
 
     private func zoomButton(symbol: String, label: String, action: Selector) -> UIButton {
         var config = UIButton.Configuration.filled()
-        config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(weight: .semibold))
+        config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold))
         config.baseBackgroundColor = .blendCard
         config.baseForegroundColor = .blendEspresso
         config.cornerStyle = .medium

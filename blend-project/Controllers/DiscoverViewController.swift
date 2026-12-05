@@ -7,7 +7,6 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
     private let locationButton = UIButton(type: .system)
     private let searchBar = UISearchBar()
     private let statusLabel = UILabel()
-    private let nearLabel = UILabel()
     private let tableView = UITableView(frame: .zero, style: .plain)
     private let resultMode = UISegmentedControl(items: ["List", "Map"])
     private let map = CafeMapView(frame: .zero)
@@ -86,28 +85,36 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         searchBar.delegate = self
         searchBar.accessibilityIdentifier = "coffeeShopSearch"
         statusLabel.numberOfLines = 0
-        statusLabel.font = .preferredFont(forTextStyle: .subheadline)
+        statusLabel.font = .preferredFont(forTextStyle: .footnote)
+        statusLabel.adjustsFontForContentSizeCategory = true
+        // Keep secondary map controls compact; the main search field still follows full text scaling.
+        statusLabel.maximumContentSizeCategory = .extraExtraExtraLarge
         statusLabel.textColor = .blendMuted
         statusLabel.accessibilityTraits = .updatesFrequently
-        nearLabel.text = "Near you"
-        nearLabel.font = .preferredFont(forTextStyle: .headline)
-        nearLabel.textColor = .blendInk
-        nearLabel.accessibilityTraits = .header
         retryButton.setTitle("Try again", for: .normal)
         retryButton.tintColor = .blendEspresso
         retryButton.addTarget(self, action: #selector(loadCafes), for: .touchUpInside)
         retryButton.isHidden = true
         fieldPicker.selectedSegmentIndex = 0
         fieldPicker.accessibilityLabel = "Search by"
+        fieldPicker.accessibilityIdentifier = "cafeSearchField"
         fieldPicker.addTarget(self, action: #selector(fieldChanged), for: .valueChanged)
-        everywhereButton.tintColor = .blendEspresso
-        everywhereButton.titleLabel?.numberOfLines = 2
+        var searchStyle = UIButton.Configuration.filled()
+        searchStyle.image = UIImage(systemName: "arrow.right")
+        searchStyle.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
+        searchStyle.baseBackgroundColor = .blendEspresso
+        searchStyle.baseForegroundColor = .white
+        searchStyle.cornerStyle = .medium
+        everywhereButton.configuration = searchStyle
+        everywhereButton.maximumContentSizeCategory = .extraExtraExtraLarge
+        everywhereButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
         everywhereButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         everywhereButton.accessibilityIdentifier = "searchEverywhere"
         everywhereButton.addTarget(self, action: #selector(searchEverywhere), for: .touchUpInside)
         everywhereButton.isHidden = true
         resultMode.selectedSegmentIndex = 0
         resultMode.accessibilityLabel = "Coffee shop results view"
+        resultMode.accessibilityIdentifier = "cafeResultMode"
         resultMode.addTarget(self, action: #selector(changeResultMode), for: .valueChanged)
         resultMode.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         visitFilterButton.showsMenuAsPrimaryAction = true
@@ -120,7 +127,11 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         filterNote.textColor = .blendMuted
         filterNote.numberOfLines = 0
         filterNote.isHidden = true
-        clearFiltersButton.setTitle("Clear filters", for: .normal)
+        clearFiltersButton.setTitle("Clear", for: .normal)
+        clearFiltersButton.accessibilityLabel = "Clear café filters"
+        clearFiltersButton.titleLabel?.font = .preferredFont(forTextStyle: .subheadline)
+        clearFiltersButton.titleLabel?.adjustsFontForContentSizeCategory = true
+        clearFiltersButton.maximumContentSizeCategory = .extraExtraExtraLarge
         clearFiltersButton.accessibilityIdentifier = "clearCafeFilters"
         clearFiltersButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         clearFiltersButton.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -133,9 +144,19 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         let countRow = UIStackView(arrangedSubviews: [statusLabel, clearFiltersButton])
         countRow.spacing = 8
         countRow.alignment = .center
-        recenterButton.setTitle("Recenter search area", for: .normal)
-        recenterButton.tintColor = .blendEspresso
-        recenterButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        // Map actions float over the map instead of taking two full rows above it.
+        var recenterStyle = UIButton.Configuration.filled()
+        recenterStyle.image = UIImage(systemName: "scope")
+        recenterStyle.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 20)
+        recenterStyle.baseBackgroundColor = .blendCard
+        recenterStyle.baseForegroundColor = .blendEspresso
+        recenterStyle.cornerStyle = .medium
+        recenterButton.configuration = recenterStyle
+        recenterButton.maximumContentSizeCategory = .extraExtraExtraLarge
+        recenterButton.accessibilityLabel = "Recenter search area"
+        recenterButton.accessibilityIdentifier = "recenterCafeMap"
+        recenterButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        recenterButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
         recenterButton.addTarget(self, action: #selector(recenterMap), for: .touchUpInside)
         map.cornerRadius = 10
         map.clipsToBounds = true
@@ -148,8 +169,30 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         }
         listMoreButton.accessibilityIdentifier = "loadMoreCafes"
         listMoreButton.frame = CGRect(x: 0, y: 0, width: 0, height: 56)
+        var moreStyle = UIButton.Configuration.filled()
+        moreStyle.image = UIImage(systemName: "arrow.down.circle")
+        moreStyle.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18)
+        moreStyle.imagePadding = 6
+        moreStyle.baseBackgroundColor = .blendEspresso
+        moreStyle.baseForegroundColor = .white
+        moreStyle.cornerStyle = .capsule
+        mapMoreButton.configuration = moreStyle
+        mapMoreButton.maximumContentSizeCategory = .extraExtraExtraLarge
+        mapMoreButton.accessibilityIdentifier = "loadMoreMapCafes"
         mapMoreButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         mapMoreButton.isHidden = true
+        for button in [recenterButton, mapMoreButton] {
+            button.translatesAutoresizingMaskIntoConstraints = false
+            map.addSubview(button)
+        }
+        NSLayoutConstraint.activate([
+            recenterButton.topAnchor.constraint(equalTo: map.topAnchor, constant: 12),
+            recenterButton.leadingAnchor.constraint(equalTo: map.leadingAnchor, constant: 12),
+            mapMoreButton.leadingAnchor.constraint(equalTo: map.leadingAnchor, constant: 12),
+            // Leave the bottom-right zoom controls and Apple's attribution visible.
+            mapMoreButton.trailingAnchor.constraint(lessThanOrEqualTo: map.trailingAnchor, constant: -76),
+            mapMoreButton.bottomAnchor.constraint(equalTo: map.bottomAnchor, constant: -32),
+        ])
         let results = UIView()
         for child in [tableView, map] {
             child.translatesAutoresizingMaskIntoConstraints = false
@@ -161,18 +204,23 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
                 child.trailingAnchor.constraint(equalTo: results.trailingAnchor),
             ])
         }
+        let searchOptions = UIStackView(arrangedSubviews: [fieldPicker, everywhereButton])
+        searchOptions.spacing = 8
+        searchOptions.alignment = .center
+        fieldPicker.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         let stack = UIStackView(arrangedSubviews: [
-            header, searchBar, fieldPicker, everywhereButton, filterRow, filterNote, nearLabel,
-            countRow, retryButton, recenterButton, mapMoreButton, results,
+            header, searchBar, searchOptions, filterRow, filterNote,
+            countRow, retryButton, results,
         ])
         stack.axis = .vertical
-        stack.spacing = 12
+        stack.spacing = 8
+        stack.setCustomSpacing(0, after: header)
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
             stack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
         ])
         tableView.backgroundColor = .clear
@@ -436,10 +484,12 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
             isLoadingMore
             ? "Loading more cafés…"
             : loadMoreFailed ? "Couldn't load more. Tap to try again." : "Load more cafés"
-        for button in [listMoreButton, mapMoreButton] {
-            button.setTitle(title, for: .normal)
-            button.isEnabled = !isLoadingMore
-        }
+        listMoreButton.setTitle(title, for: .normal)
+        listMoreButton.isEnabled = !isLoadingMore
+        mapMoreButton.configuration?.title = isLoadingMore ? "Loading…" : loadMoreFailed ? "Retry loading" : "Load more"
+        mapMoreButton.configuration?.showsActivityIndicator = isLoadingMore
+        mapMoreButton.accessibilityLabel = title
+        mapMoreButton.isEnabled = !isLoadingMore
         mapMoreButton.isHidden = !canLoad || map.isHidden
         if canLoad {
             if tableView.tableFooterView == nil { tableView.tableFooterView = listMoreButton }
@@ -469,13 +519,11 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         let count = visibleCafes.count
         let hasFilters = !query.isEmpty || visitFilter != .all
         everywhereButton.isHidden = query.isEmpty || everywhere != nil || isSearchingEverywhere
-        everywhereButton.setTitle(
-            field == .name
-                ? "Search everywhere for “\(query)”"
-                : "Find cafés near “\(query)”", for: .normal)
+        everywhereButton.accessibilityLabel = field == .name
+            ? "Search everywhere for “\(query)”" : "Find cafés near “\(query)”"
+        clearFiltersButton.isHidden = !hasFilters
         clearFiltersButton.isEnabled = hasFilters
         retryButton.isHidden = searchError == nil || everywhere != nil
-        nearLabel.text = everywhere == nil ? "Near you" : "Search results"
         if isSearchingEverywhere {
             statusLabel.text = "Searching everywhere…"
         } else if everywhereFailed {
@@ -488,8 +536,7 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
                     : "No cafés found there. Try a full address, city and state, or ZIP code."
             } else {
                 statusLabel.text =
-                    "\(count) of \(everywhere.count) cafés shown"
-                    + (field == .address ? " · closest to your search" : "")
+                    "\(count) of \(everywhere.count) cafés"
             }
         } else if area == nil {
             showNoAreaState()
@@ -503,10 +550,10 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
                 ? "No cafés found yet. Load more to look farther out."
                 : "0 cafés found in this radius. Try another location or a larger radius."
         } else if count == 0 {
-            statusLabel.text = "0 of \(cafes.count) cafés shown. Clear filters to see more."
+            statusLabel.text = "No matches in \(cafes.count) loaded cafés."
         } else {
             statusLabel.text =
-                "\(count) of \(cafes.count) \(pager?.hasMore == true ? "loaded " : "")cafés shown · nearest first"
+                "\(count) of \(cafes.count) \(pager?.hasMore == true ? "loaded " : "")cafés"
         }
         updateResultViews()
     }
