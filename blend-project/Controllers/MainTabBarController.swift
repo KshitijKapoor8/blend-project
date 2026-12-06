@@ -29,7 +29,6 @@ final class MainTabBarController: UITabBarController {
         if let uid = Auth.auth().currentUser?.uid {
             FriendsService().publishSharedProfile(for: uid)
         }
-        Task { await NearbyProfilePublisher.publishSelf() }
         let discover = BlendNavigationController(rootViewController: DiscoverViewController())
         discover.setNavigationBarHidden(true, animated: false)
         discover.tabBarItem = UITabBarItem(title: "Discover", image: UIImage(systemName: "safari"), tag: 0)

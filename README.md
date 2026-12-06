@@ -246,3 +246,27 @@ disables Firestore networking before UI actions. The checks cover heart/comment
 callbacks and cell reuse, successful and failed comment posting, friend selection,
 the Venn result layout, and the five-tab navigation. An isolated hosted target
 was used for verification so the shipping Xcode project is not reconfigured.
+
+## Leaderboard review fixes (based on PR #24)
+
+Friends ranks count distinct rating document IDs (one user/shop pair), so different locations
+with the same café name count separately. Nearby participation is **off by default**. Choose
+**Ranks → Nearby → Join nearby rankings** to share your profile name, café count, and Discover
+search coordinate rounded to about 1 km. The saved address/place name is never published.
+**Leave nearby rankings** removes the public record and disables participation in the same
+batch; failed changes are shown rather than silently claiming success. Startup does not
+publish or refresh a nearby profile. Participating profiles update when their owner refreshes
+Nearby; the UI explains that counts/locations may be stale and that results are a bounded
+sample of at most 100 profiles in the latitude band around the search, filtered by radius.
+
+Publish the updated `firebase/firestore.rules` with the app change. The rules allow bounded
+signed-in queries, require ownership and explicit private-profile consent for writes, validate
+fields/counts/coarse coordinates/timestamps, reject address fields, and enforce removal of the
+nearby record when opting out or deleting the private profile. No Cloud Function or paid
+places API is added. Existing Firestore operations count toward the project's usage limits;
+this is not a spending cap. No production deployment is performed by this PR.
+
+`Tests/FeedItemTests.swift` covers same-name locations and renamed shops.
+`Tests/LeaderboardTests.swift` is for a hosted XCTest target and covers refresh races,
+cancellation, join/leave/failure behavior, and Ranks/Friends navigation.
+Run `firebase/nearby.rules.test.mjs` alongside the five existing emulator suites.

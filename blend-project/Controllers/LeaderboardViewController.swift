@@ -27,7 +27,7 @@ enum LeaderboardScope: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .friends: return "Friends"
-        case .nearby:  return "Everyone nearby"
+        case .nearby:  return "Nearby"
         }
     }
 }
@@ -50,12 +50,20 @@ struct LeaderboardEntry: Identifiable {
 enum LeaderboardError: Error {
     case signedOut
     case noArea         // no search area saved in Discover yet
+    case participationRequired
 }
 
 // MARK: - Service
 
 protocol LeaderboardService {
     func fetchLeaderboard(scope: LeaderboardScope) async throws -> [LeaderboardEntry]
+    func nearbyParticipation() async throws -> Bool
+    func setNearbyParticipation(_ enabled: Bool) async throws
+}
+
+extension LeaderboardService {
+    func nearbyParticipation() async throws -> Bool { false }
+    func setNearbyParticipation(_ enabled: Bool) async throws { throw LeaderboardError.participationRequired }
 }
 
 /// Builds the board from the data the app already has:
@@ -63,6 +71,23 @@ protocol LeaderboardService {
 struct FriendsLeaderboardService: LeaderboardService {
     private let friends = FriendsService()
     private let feed = FeedService()
+
+    func nearbyParticipation() async throws -> Bool {
+        guard let uid = Auth.auth().currentUser?.uid else { throw LeaderboardError.signedOut }
+        return try await NearbyProfilePublisher.isEnabled(uid: uid)
+    }
+
+    func setNearbyParticipation(_ enabled: Bool) async throws {
+        guard let uid = Auth.auth().currentUser?.uid else { throw LeaderboardError.signedOut }
+        if enabled {
+            let name = try await friends.discoveryProfile(for: uid).name
+            let ratings = try await feed.ratings(by: uid)
+            try await NearbyProfilePublisher.enable(uid: uid, name: name,
+                                                    shopCount: LeaderboardCounts.distinctShops(ratings))
+        } else {
+            try await NearbyProfilePublisher.disable(uid: uid)
+        }
+    }
 
     func fetchLeaderboard(scope: LeaderboardScope) async throws -> [LeaderboardEntry] {
         guard let uid = Auth.auth().currentUser?.uid else { throw LeaderboardError.signedOut }
@@ -79,12 +104,12 @@ struct FriendsLeaderboardService: LeaderboardService {
                 ?? Auth.auth().currentUser?.displayName
                 ?? "You"
 
-            return try await withThrowingTaskGroup(of: LeaderboardEntry?.self) { group in
+            let result = try await withThrowingTaskGroup(of: LeaderboardEntry?.self) { group in
                 // Current user: must succeed.
                 group.addTask {
                     let ratings = try await feed.ratings(by: uid)
                     return LeaderboardEntry(id: uid, name: myName,
-                                            shopCount: Set(ratings.map(\.shopName)).count,
+                                            shopCount: LeaderboardCounts.distinctShops(ratings),
                                             isCurrentUser: true, connection: nil)
                 }
                 // Friends: skip anyone whose ratings can't be read rather than failing the whole board.
@@ -93,7 +118,7 @@ struct FriendsLeaderboardService: LeaderboardService {
                     group.addTask {
                         guard let ratings = try? await feed.ratings(by: profile.id) else { return nil }
                         return LeaderboardEntry(id: profile.id, name: profile.name,
-                                                shopCount: Set(ratings.map(\.shopName)).count,
+                                                shopCount: LeaderboardCounts.distinctShops(ratings),
                                                 isCurrentUser: false, connection: connection)
                     }
                 }
@@ -101,112 +126,93 @@ struct FriendsLeaderboardService: LeaderboardService {
                 for try await entry in group { if let entry { result.append(entry) } }
                 return result
             }
+            guard Auth.auth().currentUser?.uid == uid else { throw LeaderboardError.signedOut }
+            return result
         }
     }
 }
 
-// MARK: - Nearby (people within your radius OR in the same named area)
+// MARK: - Nearby participation
 
-/// Every signed-in user with a saved Discover area publishes ONE small record:
-///   nearbyProfiles/{uid}: userId, name, shopCount, lat, lng (rounded ~1 km), areaKey, updatedAt
-/// "Location" is the search area saved in Discover (the app has no live GPS).
+/// Only members who explicitly join publish a coarse search coordinate.
+/// No saved address, place name, area key, email, or GPS location is published.
 enum NearbyProfilePublisher {
-    static func savedArea() -> (name: String, lat: Double, lng: Double, miles: Double)? {
+    static func savedArea() -> (lat: Double, lng: Double, miles: Double)? {
         guard let saved = UserDefaults.standard.dictionary(forKey: "discoverSearchArea"),
-              let name = saved["name"] as? String,
-              let lat = saved["latitude"] as? Double,
-              let lng = saved["longitude"] as? Double,
-              let miles = saved["radius"] as? Double else { return nil }
-        return (name, lat, lng, miles)
+              let lat = saved["latitude"] as? Double, let lng = saved["longitude"] as? Double,
+              let miles = saved["radius"] as? Double,
+              lat.isFinite, lng.isFinite, miles.isFinite,
+              (-90...90).contains(lat), (-180...180).contains(lng), (0.5...50).contains(miles) else { return nil }
+        return (lat, lng, miles)
     }
 
-    /// Lowercased area name, used to match people who picked the same city/area.
-    static func areaKey(_ name: String) -> String {
-        name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    static func isEnabled(uid: String) async throws -> Bool {
+        let data = try await Firestore.firestore().collection("users").document(uid).getDocument(source: .server).data()
+        guard Auth.auth().currentUser?.uid == uid else { throw LeaderboardError.signedOut }
+        return data?["nearbyLeaderboardEnabled"] as? Bool == true
     }
 
-    /// Writes my public record: name, total shops, and a coarse (~1 km) location.
-    static func publish(uid: String, name: String, shopCount: Int) async {
-        guard let area = savedArea() else { return }
-        try? await Firestore.firestore().collection("nearbyProfiles").document(uid).setData([
-            "userId": uid,
-            "name": name,
-            "shopCount": shopCount,
-            "lat": (area.lat * 100).rounded() / 100,   // ~1 km, never an exact address
-            "lng": (area.lng * 100).rounded() / 100,
-            "areaKey": areaKey(area.name),
-            "updatedAt": FieldValue.serverTimestamp()
-        ], merge: true)
+    private static func record(uid: String, name: String, shopCount: Int) throws -> [String: Any] {
+        guard let area = savedArea() else { throw LeaderboardError.noArea }
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw FriendsError.profileUnavailable }
+        return ["userId": uid, "name": name, "shopCount": shopCount,
+                "lat": (area.lat * 100).rounded() / 100, "lng": (area.lng * 100).rounded() / 100,
+                "updatedAt": FieldValue.serverTimestamp()]
     }
 
-    /// Call at app launch so people show up without opening Ranks first.
-    static func publishSelf() async {
-        guard let uid = Auth.auth().currentUser?.uid, savedArea() != nil,
-              let name = try? await FriendsService().discoveryProfile(for: uid).name,
-              let ratings = try? await FeedService().ratings(by: uid) else { return }
-        await publish(uid: uid, name: name, shopCount: Set(ratings.map(\.shopName)).count)
+    static func enable(uid: String, name: String, shopCount: Int) async throws {
+        let data = try record(uid: uid, name: name, shopCount: shopCount)
+        guard Auth.auth().currentUser?.uid == uid else { throw LeaderboardError.signedOut }
+        let db = Firestore.firestore()
+        let batch = db.batch()
+        batch.setData(["nearbyLeaderboardEnabled": true], forDocument: db.collection("users").document(uid), merge: true)
+        // Replace rather than merge so no old address-derived fields survive.
+        batch.setData(data, forDocument: db.collection("nearbyProfiles").document(uid))
+        try await batch.commit()
+    }
+
+    static func disable(uid: String) async throws {
+        guard Auth.auth().currentUser?.uid == uid else { throw LeaderboardError.signedOut }
+        let db = Firestore.firestore()
+        let batch = db.batch()
+        batch.setData(["nearbyLeaderboardEnabled": false], forDocument: db.collection("users").document(uid), merge: true)
+        batch.deleteDocument(db.collection("nearbyProfiles").document(uid))
+        try await batch.commit()
+    }
+
+    static func refresh(uid: String, name: String, shopCount: Int) async throws {
+        // Rules recheck consent at commit time, including a concurrent opt-out.
+        let data = try record(uid: uid, name: name, shopCount: shopCount)
+        guard Auth.auth().currentUser?.uid == uid else { throw LeaderboardError.signedOut }
+        try await Firestore.firestore().collection("nearbyProfiles").document(uid).setData(data)
     }
 }
 
 extension FriendsLeaderboardService {
     fileprivate func nearbyEntries(uid: String) async throws -> [LeaderboardEntry] {
         guard let area = NearbyProfilePublisher.savedArea() else { throw LeaderboardError.noArea }
-
-        let meters = area.miles * 1609.344
-        let db = Firestore.firestore()
-
-        // 1. My own total and name, and keep my published record current.
+        guard try await NearbyProfilePublisher.isEnabled(uid: uid) else { throw LeaderboardError.participationRequired }
         let ratings = try await feed.ratings(by: uid)
-        let myShops = Set(ratings.map(\.shopName)).count
-        let profileName = try? await friends.discoveryProfile(for: uid).name
-        if let profileName {
-            await NearbyProfilePublisher.publish(uid: uid, name: profileName, shopCount: myShops)
-        }
-        let myName = profileName ?? Auth.auth().currentUser?.displayName ?? "You"
-
-        // 2. Two queries at once: a latitude band around me (trimmed to the exact radius
-        //    below), and everyone who picked the same named area.
-        let latitudeSpan = area.miles / 69.0   // ~69 miles per degree of latitude
-        async let bandSnapshot = db.collection("nearbyProfiles")
-            .whereField("lat", isGreaterThanOrEqualTo: area.lat - latitudeSpan)
-            .whereField("lat", isLessThanOrEqualTo: area.lat + latitudeSpan)
-            .limit(to: 500)
-            .getDocuments()
-        async let areaSnapshot = db.collection("nearbyProfiles")
-            .whereField("areaKey", isEqualTo: NearbyProfilePublisher.areaKey(area.name))
-            .limit(to: 300)
-            .getDocuments()
-        let band = try await bandSnapshot
-        let sameArea = try? await areaSnapshot
-
-        func entry(from doc: QueryDocumentSnapshot) -> LeaderboardEntry? {
-            let data = doc.data()
-            guard let userId = data["userId"] as? String, userId != uid else { return nil }
-            return LeaderboardEntry(id: userId,
-                                    name: data["name"] as? String ?? "Blend member",
-                                    shopCount: data["shopCount"] as? Int ?? 0,
-                                    isCurrentUser: false, connection: nil)
-        }
-
-        // 3. Merge, de-duplicating by user.
+        let myShops = LeaderboardCounts.distinctShops(ratings)
+        let myName = try await friends.discoveryProfile(for: uid).name
+        try await NearbyProfilePublisher.refresh(uid: uid, name: myName, shopCount: myShops)
+        let latitudeSpan = area.miles / 69.0 + 0.01 // Include rounding at the edge of the search.
+        let snapshot = try await Firestore.firestore().collection("nearbyProfiles")
+            .whereField("lat", isGreaterThanOrEqualTo: max(-90, area.lat - latitudeSpan))
+            .whereField("lat", isLessThanOrEqualTo: min(90, area.lat + latitudeSpan))
+            .limit(to: 100).getDocuments(source: .server)
+        guard Auth.auth().currentUser?.uid == uid else { throw LeaderboardError.signedOut }
         let center = CLLocation(latitude: area.lat, longitude: area.lng)
-        var people: [String: LeaderboardEntry] = [:]
-        for doc in band.documents {
+        var entries = snapshot.documents.compactMap { doc -> LeaderboardEntry? in
             let data = doc.data()
-            guard let la = data["lat"] as? Double, let lo = data["lng"] as? Double,
-                  CLLocation(latitude: la, longitude: lo).distance(from: center) <= meters,
-                  let person = entry(from: doc) else { continue }
-            people[person.id] = person
+            guard let userId = data["userId"] as? String, userId != uid,
+                  let la = data["lat"] as? Double, let lo = data["lng"] as? Double,
+                  CLLocation(latitude: la, longitude: lo).distance(from: center) <= area.miles * 1609.344,
+                  let name = data["name"] as? String, let count = data["shopCount"] as? Int else { return nil }
+            return LeaderboardEntry(id: userId, name: name, shopCount: count, isCurrentUser: false, connection: nil)
         }
-        for doc in sameArea?.documents ?? [] {
-            if let person = entry(from: doc) { people[person.id] = person }
-        }
-
-        // 4. Always include me.
-        var entries = Array(people.values)
-        entries.append(LeaderboardEntry(id: uid, name: myName, shopCount: myShops,
-                                        isCurrentUser: true, connection: nil))
-        return Array(entries.sorted { $0.shopCount > $1.shopCount }.prefix(100))
+        entries.append(LeaderboardEntry(id: uid, name: myName, shopCount: myShops, isCurrentUser: true, connection: nil))
+        return entries
     }
 }
 
@@ -223,6 +229,10 @@ final class LeaderboardViewModel: ObservableObject {
 
     @Published var scope: LeaderboardScope = .friends
     @Published private(set) var state: State = .loading
+    @Published private(set) var nearbyEnabled = false
+    @Published private(set) var changingParticipation = false
+    @Published private(set) var participationError: String?
+    private var requestID = UUID()
 
     private let service: LeaderboardService
     private var cache: [LeaderboardScope: [LeaderboardEntry]] = [:]
@@ -233,15 +243,30 @@ final class LeaderboardViewModel: ObservableObject {
 
     func load(forceRefresh: Bool = false) async {
         let requested = scope
+        let request = UUID()
+        requestID = request
 
-        if !forceRefresh, let cached = cache[requested] {
+        if requested == .nearby {
+            state = .loading // Confirm participation before showing a cached nearby board.
+        } else if !forceRefresh, let cached = cache[requested] {
             state = .loaded(cached)
         } else if cache[requested] == nil {
             state = .loading
         }
 
         do {
+            if requested == .nearby {
+                let enabled = try await service.nearbyParticipation()
+                guard requestID == request, !Task.isCancelled, requested == scope else { return }
+                nearbyEnabled = enabled
+                guard enabled else {
+                    cache.removeValue(forKey: .nearby)
+                    state = .unavailable("Join nearby rankings to see participating members.")
+                    return
+                }
+            }
             let entries = try await service.fetchLeaderboard(scope: requested)
+            guard requestID == request, !Task.isCancelled, requested == scope else { return }
             // Highest count first; ties broken by name so order is stable.
             let sorted = entries.sorted {
                 $0.shopCount != $1.shopCount
@@ -252,18 +277,43 @@ final class LeaderboardViewModel: ObservableObject {
             if requested == scope { state = .loaded(sorted) }
         } catch is CancellationError {
             // Scope switched or view disappeared.
+        } catch LeaderboardError.participationRequired {
+            guard requestID == request, !Task.isCancelled, requested == scope else { return }
+            nearbyEnabled = false
+            cache.removeValue(forKey: .nearby)
+            state = .unavailable("Join nearby rankings to see participating members.")
         } catch LeaderboardError.noArea {
-            if requested == scope {
+            if requestID == request, !Task.isCancelled, requested == scope {
                 state = .unavailable("Choose a location in Discover to see nearby rankings.")
             }
         } catch LeaderboardError.signedOut {
-            if requested == scope { state = .unavailable("Sign in to see the leaderboard.") }
+            if requestID == request, !Task.isCancelled, requested == scope { state = .unavailable("Sign in to see the leaderboard.") }
         } catch {
-            if requested == scope, cache[requested] == nil {
-                state = .failed("Couldn't load the leaderboard.")
+            if requestID == request, !Task.isCancelled, requested == scope {
+                if requested == .friends, let cached = cache[requested] { state = .loaded(cached) }
+                else { state = .failed("Couldn't load the leaderboard.") }
             }
         }
     }
+    func setNearbyParticipation(_ enabled: Bool) async {
+        guard !changingParticipation else { return }
+        changingParticipation = true
+        participationError = nil
+        requestID = UUID()
+        defer { changingParticipation = false }
+        do {
+            try await service.setNearbyParticipation(enabled)
+            nearbyEnabled = enabled
+            cache.removeValue(forKey: .nearby)
+            if enabled { await load(forceRefresh: true) }
+            else if scope == .nearby { state = .unavailable("You're not sharing a nearby profile.") }
+        } catch LeaderboardError.noArea {
+            participationError = "Choose a location in Discover before joining."
+        } catch {
+            participationError = "Couldn't update nearby participation. Check your connection and try again."
+        }
+    }
+
 }
 
 // MARK: - Main View
@@ -290,6 +340,10 @@ struct LeaderboardView: View {
                     header
                     ScopePicker(selection: $viewModel.scope)
                         .padding(.top, 20)
+                    if viewModel.scope == .nearby {
+                        nearbyParticipation
+                            .padding(.top, 16)
+                    }
                     content
                         .padding(.top, 16)
                 }
@@ -322,6 +376,30 @@ struct LeaderboardView: View {
             }
             .accessibilityLabel("Manage friends")
         }
+    }
+
+    private var nearbyParticipation: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Joining shares your name, café count, and approximate Discover location (about 1 km) with signed-in members. Your saved address is never shared. Leave anytime to remove your nearby profile.")
+                .font(.subheadline)
+                .foregroundColor(Theme.espresso)
+            Button(viewModel.nearbyEnabled ? "Leave nearby rankings" : "Join nearby rankings") {
+                Task { await viewModel.setNearbyParticipation(!viewModel.nearbyEnabled) }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Theme.espresso)
+            .disabled(viewModel.changingParticipation)
+            .accessibilityIdentifier("nearbyParticipation")
+            if let error = viewModel.participationError {
+                Text(error).font(.subheadline).foregroundColor(Theme.espresso)
+            }
+            Text("Nearby rankings show a limited sample of participating members. Counts and approximate locations update when members refresh Nearby.")
+                .font(.footnote)
+                .foregroundColor(Theme.espresso.opacity(0.75))
+        }
+        .padding(14)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
     @ViewBuilder
