@@ -10,6 +10,7 @@ import FirebaseStorage
 import PhotosUI
 
 class SettingsViewController: UIViewController, UITextViewDelegate {
+    @IBOutlet weak var settingsStack: UIStackView!
     @IBOutlet weak var bioTextView: UITextView!
     @IBOutlet weak var bioCountLabel: UILabel!
     @IBOutlet weak var locationField: UITextField!
@@ -31,6 +32,18 @@ class SettingsViewController: UIViewController, UITextViewDelegate {
         updateBioCount()
         radiusChanged(radiusSlider)
         loadSettings()
+        var config = UIButton.Configuration.tinted()
+        config.title = "Coffee preferences"
+        config.image = UIImage(systemName: "slider.horizontal.3")
+        config.imagePadding = 8
+        config.baseBackgroundColor = .blendLatte
+        config.baseForegroundColor = .blendEspresso
+        let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+            self?.navigationController?.pushViewController(CoffeePreferencesViewController(), animated: true)
+        })
+        button.accessibilityIdentifier = "coffeePreferencesSettings"
+        button.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
+        settingsStack.insertArrangedSubview(button, at: 1)
     }
 
     // Get the attributes from backend and show in settings

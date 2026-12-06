@@ -46,7 +46,17 @@ final class FriendBlendService: FriendBlendProviding {
             longitude: (data?["lng"] as? NSNumber)?.doubleValue,
             updatedAt: (data?["updatedAt"] as? Timestamp)?.dateValue()) : nil
         guard Auth.auth().currentUser?.uid == uid else { throw FriendsError.discoveryUnavailable }
-        return FriendBlend.build(yours: yours, friends: theirs,
-                                 yourLocation: BlendCoordinate.savedDiscoverLocation(), friendLocation: location)
+        let preferences = CoffeePreferenceService()
+        async let yourPreferences = preferences.load(user: uid)
+        async let theirPreferences = preferences.load(user: friend.id)
+        let (own, other) = try await (yourPreferences, theirPreferences)
+        guard Auth.auth().currentUser?.uid == uid else { throw FriendsError.discoveryUnavailable }
+        var result = FriendBlend.build(yours: yours, friends: theirs,
+                                       yourLocation: BlendCoordinate.savedDiscoverLocation(), friendLocation: location,
+                                       yourWeights: own?.weights ?? BlendScore.defaultWeights,
+                                       friendWeights: other?.weights ?? BlendScore.defaultWeights)
+        result.yourCustomPriorities = own != nil
+        result.friendCustomPriorities = other != nil
+        return result
     }
 }

@@ -68,6 +68,35 @@ struct FriendBlendTests {
         precondition(distances.spots[0].jointScore == 5, "Distance does not change taste ranking")
         let missing = FriendBlend.build(yours: [located], friends: [located])
         precondition(missing.spots[0].yourDistanceMiles == nil && missing.spots[0].friendDistanceMiles == nil)
-        print("Friend Blend, distance, and comment validation checks passed.")
+        let coffeeFirst = CoffeePreferences(importance: ["product": 4, "vibe": 1, "service": 3, "seating": 3, "location": 3])!
+        let vibeFirst = CoffeePreferences(importance: ["product": 1, "vibe": 4, "service": 3, "seating": 3, "location": 3])!
+        precondition(abs(coffeeFirst.weights.values.reduce(0, +) - 1) < 0.000001)
+        precondition(CoffeePreferences(importance: ["product": 4]) == nil)
+        precondition(CoffeePreferences(importance: ["product": 0, "vibe": 1, "service": 3, "seating": 3, "location": 3]) == nil)
+        let evaluated = BlendCafeRating(shopID: "survey", shopName: "Survey", categories: ["product": 5, "vibe": 2])
+        let personalized = FriendBlend.build(yours: [evaluated], friends: [evaluated], yourWeights: coffeeFirst.weights, friendWeights: vibeFirst.weights)
+        precondition(abs(personalized.spots[0].yourScore - 4.4) < 0.000001)
+        precondition(abs(personalized.spots[0].friendScore - 2.6) < 0.000001)
+        precondition(abs(personalized.spots[0].jointScore - 3.5) < 0.000001)
+        precondition(personalized.matchPercent == 100, "Same observations can agree while personal fit differs")
+        let reversed = FriendBlend.build(yours: [evaluated], friends: [evaluated], yourWeights: vibeFirst.weights, friendWeights: coffeeFirst.weights)
+        precondition(abs(reversed.spots[0].jointScore - personalized.spots[0].jointScore) < 0.000001)
+        let coffee = BlendCafeRating(shopID: "coffee", shopName: "Coffee", categories: ["product": 5, "vibe": 1])
+        let atmosphere = BlendCafeRating(shopID: "atmosphere", shopName: "Atmosphere", categories: ["product": 2, "vibe": 5])
+        let preferCoffee = FriendBlend.build(yours: [coffee, atmosphere], friends: [coffee, atmosphere], yourWeights: coffeeFirst.weights, friendWeights: coffeeFirst.weights)
+        let preferVibe = FriendBlend.build(yours: [coffee, atmosphere], friends: [coffee, atmosphere], yourWeights: vibeFirst.weights, friendWeights: vibeFirst.weights)
+        precondition(preferCoffee.spots.first?.shopID == "coffee")
+        precondition(preferVibe.spots.first?.shopID == "atmosphere", "Survey answers can change recommendation order")
+        precondition(abs(BlendScore.starAverage(ratings: evaluated.categories)! - 2.5 / 0.65) < 0.000001, "Review scoring is independent of survey priorities")
+        let targetHistory = ["a", "b", "c"].map { BlendCafeRating(shopID: $0, shopName: $0, categories: ["product": 5, "vibe": 1]) }
+        let sourceHistory = [BlendCafeRating(shopID: "a", shopName: "a", categories: ["product": 3, "vibe": 3]),
+                             BlendCafeRating(shopID: "b", shopName: "b", categories: ["product": 3, "vibe": 3]),
+                             BlendCafeRating(shopID: "d", shopName: "d", categories: ["product": 5, "vibe": 1])]
+        let predictedCoffee = FriendBlend.build(yours: targetHistory, friends: sourceHistory, yourWeights: coffeeFirst.weights)
+        let predictedVibe = FriendBlend.build(yours: targetHistory, friends: sourceHistory, yourWeights: vibeFirst.weights)
+        precondition(abs(predictedCoffee.spots.first { $0.shopID == "d" }!.yourScore - 4) < 0.000001)
+        precondition(abs(predictedVibe.spots.first { $0.shopID == "d" }!.yourScore - 1) < 0.000001)
+        precondition(predictedVibe.spots.first { $0.shopID == "d" }!.yourScoreEstimated)
+        print("Friend Blend, survey, distance, and comment validation checks passed.")
     }
 }

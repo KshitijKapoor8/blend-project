@@ -26,9 +26,25 @@ struct FriendBlend {
     let matchPercent: Int?
     let sharedCafeCount: Int
     let spots: [BlendSpot]
+    var yourCustomPriorities = false
+    var friendCustomPriorities = false
 
     static func build(yours: [BlendCafeRating], friends: [BlendCafeRating],
-                      yourLocation: BlendCoordinate? = nil, friendLocation: BlendCoordinate? = nil) -> FriendBlend {
+                      yourLocation: BlendCoordinate? = nil, friendLocation: BlendCoordinate? = nil,
+                      yourWeights: [String: Double] = BlendScore.defaultWeights,
+                      friendWeights: [String: Double] = BlendScore.defaultWeights) -> FriendBlend {
+        func normalized(_ weights: [String: Double]) -> [String: Double] {
+            guard BlendScore.categoryKeys.allSatisfy({ weights[$0].map { $0.isFinite && $0 >= 0 } == true }),
+                  let scale = BlendScore.categoryKeys.compactMap({ weights[$0] }).max(), scale > 0 else { return BlendScore.defaultWeights }
+            let scaled = Dictionary(uniqueKeysWithValues: BlendScore.categoryKeys.map { ($0, (weights[$0] ?? 0) / scale) })
+            let sum = BlendScore.categoryKeys.reduce(0.0) { $0 + (scaled[$1] ?? 0) }
+            return scaled.mapValues { $0 / sum }
+        }
+        let ownWeights = normalized(yourWeights)
+        let otherWeights = normalized(friendWeights)
+        let agreementWeights = Dictionary(uniqueKeysWithValues: BlendScore.categoryKeys.map {
+            ($0, ((ownWeights[$0] ?? 0) + (otherWeights[$0] ?? 0)) / 2)
+        })
         func valid(_ ratings: [BlendCafeRating]) -> [String: BlendCafeRating] {
             var result: [String: BlendCafeRating] = [:]
             for rating in ratings where !rating.shopID.isEmpty {
@@ -52,7 +68,7 @@ struct FriendBlend {
                     differences[category] = abs(first - second)
                 }
             }
-            if let difference = BlendScore.weightedAverage(ratings: differences) {
+            if let difference = BlendScore.weightedAverage(ratings: differences, weights: agreementWeights) {
                 agreements.append(1 - difference / 5)
             }
         }
@@ -72,7 +88,7 @@ struct FriendBlend {
         // A lightweight, transparent estimate: adjust the observed café scores by
         // the difference in each person's usual category ratings. Never use cosine.
         func estimate(_ observed: BlendCafeRating, target: [String: Double],
-                      source: [String: Double]) -> Double? {
+                      source: [String: Double], weights: [String: Double]) -> Double? {
             var adjusted: [String: Double] = [:]
             for category in BlendScore.categoryKeys {
                 if let score = observed.categories[category], let targetMean = target[category],
@@ -80,23 +96,23 @@ struct FriendBlend {
                     adjusted[category] = min(5, max(0, score + targetMean - sourceMean))
                 }
             }
-            return BlendScore.weightedAverage(ratings: adjusted)
+            return BlendScore.weightedAverage(ratings: adjusted, weights: weights)
         }
 
         var spots: [BlendSpot] = []
         for id in Set(you.keys).union(friend.keys).sorted() {
             let a = you[id]
             let b = friend[id]
-            let ownActual = a.flatMap { BlendScore.weightedAverage(ratings: $0.categories) }
-            let friendActual = b.flatMap { BlendScore.weightedAverage(ratings: $0.categories) }
+            let ownActual = a.flatMap { BlendScore.weightedAverage(ratings: $0.categories, weights: ownWeights) }
+            let friendActual = b.flatMap { BlendScore.weightedAverage(ratings: $0.categories, weights: otherWeights) }
             var ownScore = ownActual
             var otherScore = friendActual
             // Do not manufacture estimates from an empty or one-café history.
             if ownScore == nil, you.count >= 3, friend.count >= 3, let b {
-                ownScore = estimate(b, target: yourMeans, source: friendMeans)
+                ownScore = estimate(b, target: yourMeans, source: friendMeans, weights: ownWeights)
             }
             if otherScore == nil, you.count >= 3, friend.count >= 3, let a {
-                otherScore = estimate(a, target: friendMeans, source: yourMeans)
+                otherScore = estimate(a, target: friendMeans, source: yourMeans, weights: otherWeights)
             }
             guard let ownScore, let otherScore else { continue }
             let coordinate = a?.coordinate ?? b?.coordinate

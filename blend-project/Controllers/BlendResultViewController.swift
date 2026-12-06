@@ -29,12 +29,16 @@ final class BlendResultViewController: UIViewController {
         diagram.isAccessibilityElement = true
         diagram.accessibilityLabel = blend.matchPercent.map { "\($0) percent taste match" } ?? "Not enough shared ratings for a taste match"
         let percent = label(blend.matchPercent.map { "\($0)%" } ?? "—", style: .largeTitle)
+        percent.font = .monospacedDigitSystemFont(ofSize: 26, weight: .bold)
+        percent.adjustsFontForContentSizeCategory = false
         percent.numberOfLines = 1
         percent.adjustsFontSizeToFitWidth = true
         percent.minimumScaleFactor = 0.4
         percent.textAlignment = .center
         percent.textColor = .white
         let caption = label("taste match", style: .caption1)
+        caption.font = .systemFont(ofSize: 10, weight: .semibold)
+        caption.adjustsFontForContentSizeCategory = false
         caption.numberOfLines = 1
         caption.adjustsFontSizeToFitWidth = true
         caption.minimumScaleFactor = 0.5
@@ -42,11 +46,16 @@ final class BlendResultViewController: UIViewController {
         caption.textColor = .white
         let match = UIStackView(arrangedSubviews: [percent, caption])
         match.axis = .vertical
-        match.spacing = 2
+        match.spacing = 1
         match.translatesAutoresizingMaskIntoConstraints = false
         diagram.addSubview(match)
+        // Text stays inside the middle of the 40%-diameter circle overlap.
+        let preferredWidth = match.widthAnchor.constraint(equalToConstant: 68)
+        preferredWidth.priority = .init(999)
         NSLayoutConstraint.activate([
-            match.widthAnchor.constraint(lessThanOrEqualTo: diagram.widthAnchor, multiplier: 0.65),
+            preferredWidth,
+            match.widthAnchor.constraint(lessThanOrEqualTo: diagram.heightAnchor, multiplier: 0.34),
+            match.widthAnchor.constraint(lessThanOrEqualTo: diagram.widthAnchor, multiplier: 0.2125),
             match.centerXAnchor.constraint(equalTo: diagram.centerXAnchor),
             match.centerYAnchor.constraint(equalTo: diagram.centerYAnchor)
         ])
@@ -56,7 +65,15 @@ final class BlendResultViewController: UIViewController {
             style: .subheadline)
         let heading = label("BEST SPOTS FOR YOU TWO", style: .headline)
         heading.accessibilityTraits = .header
-        var items: [UIView] = [back, title, diagram, basis, heading]
+        let about = UIButton(type: .system)
+        about.setImage(UIImage(systemName: "info.circle"), for: .normal)
+        about.tintColor = .blendEspresso
+        about.accessibilityLabel = "How Blend works"
+        about.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        about.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        about.addTarget(self, action: #selector(showAbout), for: .touchUpInside)
+        let backRow = UIStackView(arrangedSubviews: [back, UIView(), about])
+        var items: [UIView] = [backRow, title, diagram, basis, heading]
         if blend.spots.isEmpty {
             items.append(label("Not enough saved ratings yet. Shared cafés appear first; estimates need at least three rated cafés per person. Refresh Profile and Feed, then try again.",
                                style: .body))
@@ -64,7 +81,7 @@ final class BlendResultViewController: UIViewController {
         for (index, spot) in blend.spots.prefix(10).enumerated() {
             let name = label("\(index + 1). \(spot.shopName)", style: .headline)
             let scores = label(
-                String(format: "Together %.1f / 5\nYou %.1f%@ · %@ %.1f%@",
+                String(format: "Together %.1f / 5\nYour fit %.1f%@ · %@’s fit %.1f%@",
                        spot.jointScore, spot.yourScore, spot.yourScoreEstimated ? " (estimated)" : "",
                        friend.name, spot.friendScore, spot.friendScoreEstimated ? " (estimated)" : ""), style: .subheadline)
             func miles(_ value: Double?) -> String {
@@ -99,7 +116,7 @@ final class BlendResultViewController: UIViewController {
         let stack = UIStackView(arrangedSubviews: items)
         stack.axis = .vertical
         stack.spacing = 12
-        stack.setCustomSpacing(8, after: back)
+        stack.setCustomSpacing(8, after: backRow)
         stack.setCustomSpacing(16, after: title)
         stack.setCustomSpacing(8, after: diagram)
         stack.setCustomSpacing(24, after: basis)
@@ -131,6 +148,10 @@ final class BlendResultViewController: UIViewController {
         label.numberOfLines = 0
         label.textColor = style == .footnote ? .blendMuted : .blendInk
         return label
+    }
+
+    @objc private func showAbout() {
+        showMessage("How Blend works", "Your survey states which categories matter to you. Fit scores weight your café ratings or labeled estimates using those priorities. Both people count equally. Taste match compares shared reviews; it is not a scientific compatibility measure. A limited history can bias the results.")
     }
 
     @objc private func shareBlend(_ sender: UIButton) {

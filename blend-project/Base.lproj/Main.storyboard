@@ -2000,6 +2000,7 @@
                     </view>
                     <connections>
                         <outlet property="bioCountLabel" destination="PCa-lH-lZB" id="oDz-oW-9Vy"/>
+                        <outlet property="settingsStack" destination="5bQ-7G-N9D" id="Pfs-St-k01"/>
                         <outlet property="bioTextView" destination="MM8-Yu-BO2" id="dz7-Ko-Nqw"/>
                         <outlet property="locationField" destination="nOX-bx-3xn" id="x9S-ls-Y0B"/>
                         <outlet property="profileImageView" destination="jtO-od-bQ9" id="89n-p7-eYB"/>
