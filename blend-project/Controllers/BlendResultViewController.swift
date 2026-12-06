@@ -29,12 +29,16 @@ final class BlendResultViewController: UIViewController {
         diagram.isAccessibilityElement = true
         diagram.accessibilityLabel = blend.matchPercent.map { "\($0) percent taste match" } ?? "Not enough shared ratings for a taste match"
         let percent = label(blend.matchPercent.map { "\($0)%" } ?? "—", style: .largeTitle)
+        percent.font = .monospacedDigitSystemFont(ofSize: 26, weight: .bold)
+        percent.adjustsFontForContentSizeCategory = false
         percent.numberOfLines = 1
         percent.adjustsFontSizeToFitWidth = true
         percent.minimumScaleFactor = 0.4
         percent.textAlignment = .center
         percent.textColor = .white
         let caption = label("taste match", style: .caption1)
+        caption.font = .systemFont(ofSize: 10, weight: .semibold)
+        caption.adjustsFontForContentSizeCategory = false
         caption.numberOfLines = 1
         caption.adjustsFontSizeToFitWidth = true
         caption.minimumScaleFactor = 0.5
@@ -42,11 +46,16 @@ final class BlendResultViewController: UIViewController {
         caption.textColor = .white
         let match = UIStackView(arrangedSubviews: [percent, caption])
         match.axis = .vertical
-        match.spacing = 2
+        match.spacing = 1
         match.translatesAutoresizingMaskIntoConstraints = false
         diagram.addSubview(match)
+        // Text stays inside the middle of the 40%-diameter circle overlap.
+        let preferredWidth = match.widthAnchor.constraint(equalToConstant: 68)
+        preferredWidth.priority = .init(999)
         NSLayoutConstraint.activate([
-            match.widthAnchor.constraint(lessThanOrEqualTo: diagram.widthAnchor, multiplier: 0.65),
+            preferredWidth,
+            match.widthAnchor.constraint(lessThanOrEqualTo: diagram.heightAnchor, multiplier: 0.34),
+            match.widthAnchor.constraint(lessThanOrEqualTo: diagram.widthAnchor, multiplier: 0.2125),
             match.centerXAnchor.constraint(equalTo: diagram.centerXAnchor),
             match.centerYAnchor.constraint(equalTo: diagram.centerYAnchor)
         ])
@@ -64,8 +73,7 @@ final class BlendResultViewController: UIViewController {
         about.heightAnchor.constraint(equalToConstant: 44).isActive = true
         about.addTarget(self, action: #selector(showAbout), for: .touchUpInside)
         let backRow = UIStackView(arrangedSubviews: [back, UIView(), about])
-        let priorities = label("You: \(blend.yourCustomPriorities ? "custom" : "default") priorities · \(friend.name): \(blend.friendCustomPriorities ? "custom" : "default") priorities", style: .caption1)
-        var items: [UIView] = [backRow, title, diagram, basis, priorities, heading]
+        var items: [UIView] = [backRow, title, diagram, basis, heading]
         if blend.spots.isEmpty {
             items.append(label("Not enough saved ratings yet. Shared cafés appear first; estimates need at least three rated cafés per person. Refresh Profile and Feed, then try again.",
                                style: .body))

@@ -334,6 +334,8 @@ the two fits. The taste-match label remains as requested; its percentage compare
 ratings at shared cafés with the mean of both normalized priority vectors. Identical café
 ratings can therefore give 100% taste match while different priorities give different fit
 scores. The optional info button explains this distinction without restoring bottom footnotes.
+Priority-status text is omitted from results, and the percentage/caption use a compact centered
+layout constrained to the Venn overlap; the full percentage remains available to VoiceOver.
 
 These are stated importance preferences plus limited observed experiences, not a validated
 measure of complete taste or guaranteed future enjoyment. Visited cafés are a selected sample,
