@@ -7,7 +7,13 @@ service cloud.firestore {
 
     // Users: each user can read/update their own profile (allows incrementing shopsVisitedCount)
     match /users/{userId} {
-      allow read, update, delete: if signedIn() && request.auth.uid == userId;
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow delete: if signedIn() && request.auth.uid == userId
+        && !existsAfter(/databases/$(database)/documents/nearbyProfiles/$(userId));
+      allow update: if signedIn() && request.auth.uid == userId
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['nearbyLeaderboardEnabled'])
+            || request.resource.data.get('nearbyLeaderboardEnabled', false) == true
+            || !existsAfter(/databases/$(database)/documents/nearbyProfiles/$(userId)));
       allow create: if signedIn() && request.auth.uid == userId;
     }
 
@@ -227,6 +233,27 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['bio', 'photoURL'])
         && request.resource.data.bio is string && request.resource.data.bio.size() <= 2000
         && request.resource.data.photoURL is string && request.resource.data.photoURL.size() <= 2000;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Nearby profiles are explicit opt-in and contain no address or area-name field.
+    match /nearbyProfiles/{uid} {
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 100;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && getAfter(/databases/$(database)/documents/users/$(uid)).data.get('nearbyLeaderboardEnabled', false) == true
+        && request.resource.data.keys().hasAll(['userId', 'name', 'shopCount', 'lat', 'lng', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['userId', 'name', 'shopCount', 'lat', 'lng', 'updatedAt'])
+        && request.resource.data.userId == uid
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 200
+        && request.resource.data.name == getAfter(/databases/$(database)/documents/users/$(uid)).data.name
+        && request.resource.data.shopCount is int && request.resource.data.shopCount >= 0
+        && request.resource.data.shopCount <= 1000000
+        && request.resource.data.lat is number && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
+        && request.resource.data.lng is number && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
+        && math.abs(request.resource.data.lat * 100 - math.round(request.resource.data.lat * 100)) < 0.000001
+        && math.abs(request.resource.data.lng * 100 - math.round(request.resource.data.lng * 100)) < 0.000001
+        && request.resource.data.updatedAt == request.time;
       allow delete: if signedIn() && request.auth.uid == uid;
     }
 

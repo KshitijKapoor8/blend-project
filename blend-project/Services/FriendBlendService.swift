@@ -29,13 +29,24 @@ final class FriendBlendService: FriendBlendProviding {
                 let data = $0.data()
                 guard data["userId"] as? String == user, let id = data["shopId"] as? String,
                       let categories = data["ratings"] as? [String: NSNumber] else { return nil }
+                let location = data["shopLocation"] as? [String: Double]
                 return BlendCafeRating(shopID: id, shopName: data["shopName"] as? String ?? "Coffee shop",
-                                       categories: categories.mapValues(\.doubleValue))
+                                       categories: categories.mapValues(\.doubleValue),
+                                       coordinate: BlendCoordinate(latitude: location?["latitude"], longitude: location?["longitude"]))
             }
         }
         let yours = try await ratings(uid)
         let theirs = try await ratings(friend.id)
         guard Auth.auth().currentUser?.uid == uid else { throw FriendsError.discoveryUnavailable }
-        return FriendBlend.build(yours: yours, friends: theirs)
+        // Optional local-cache lookup only; never download a friend's location for a Blend.
+        let shared = try? await db.collection("nearbyProfiles").document(friend.id).getDocument(source: .cache)
+        let data = shared?.data()
+        let location = data?["userId"] as? String == friend.id ? BlendCoordinate.recentShared(
+            latitude: (data?["lat"] as? NSNumber)?.doubleValue,
+            longitude: (data?["lng"] as? NSNumber)?.doubleValue,
+            updatedAt: (data?["updatedAt"] as? Timestamp)?.dateValue()) : nil
+        guard Auth.auth().currentUser?.uid == uid else { throw FriendsError.discoveryUnavailable }
+        return FriendBlend.build(yours: yours, friends: theirs,
+                                 yourLocation: BlendCoordinate.savedDiscoverLocation(), friendLocation: location)
     }
 }

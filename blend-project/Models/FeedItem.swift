@@ -107,3 +107,10 @@ extension FriendProfile {
         return letters.isEmpty ? "?" : String(letters).uppercased()
     }
 }
+
+/// A rating document identifies one user/shop pair; names can repeat across locations.
+enum LeaderboardCounts {
+    static func distinctShops(_ ratings: [FeedRating]) -> Int {
+        Set(ratings.map(\.id)).count
+    }
+}

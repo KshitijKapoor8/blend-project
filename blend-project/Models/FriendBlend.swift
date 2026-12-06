@@ -1,9 +1,11 @@
 import Foundation
+import CoreLocation
 
 struct BlendCafeRating {
     let shopID: String
     let shopName: String
     let categories: [String: Double]
+    var coordinate: BlendCoordinate? = nil
 }
 
 struct BlendSpot {
@@ -13,6 +15,8 @@ struct BlendSpot {
     let friendScore: Double
     let yourScoreEstimated: Bool
     let friendScoreEstimated: Bool
+    var yourDistanceMiles: Double? = nil
+    var friendDistanceMiles: Double? = nil
 
     // Equal weight for the two people; category weights are applied first.
     var jointScore: Double { (yourScore + friendScore) / 2 }
@@ -23,7 +27,8 @@ struct FriendBlend {
     let sharedCafeCount: Int
     let spots: [BlendSpot]
 
-    static func build(yours: [BlendCafeRating], friends: [BlendCafeRating]) -> FriendBlend {
+    static func build(yours: [BlendCafeRating], friends: [BlendCafeRating],
+                      yourLocation: BlendCoordinate? = nil, friendLocation: BlendCoordinate? = nil) -> FriendBlend {
         func valid(_ ratings: [BlendCafeRating]) -> [String: BlendCafeRating] {
             var result: [String: BlendCafeRating] = [:]
             for rating in ratings where !rating.shopID.isEmpty {
@@ -31,7 +36,7 @@ struct FriendBlend {
                     BlendScore.categoryKeys.contains($0.key) && $0.value.isFinite && $0.value > 0 && $0.value <= 5
                 }
                 guard !categories.isEmpty else { continue }
-                result[rating.shopID] = BlendCafeRating(shopID: rating.shopID, shopName: rating.shopName, categories: categories)
+                result[rating.shopID] = BlendCafeRating(shopID: rating.shopID, shopName: rating.shopName, categories: categories, coordinate: rating.coordinate)
             }
             return result
         }
@@ -94,14 +99,47 @@ struct FriendBlend {
                 otherScore = estimate(a, target: friendMeans, source: yourMeans)
             }
             guard let ownScore, let otherScore else { continue }
+            let coordinate = a?.coordinate ?? b?.coordinate
             spots.append(BlendSpot(shopID: id, shopName: a?.shopName ?? b?.shopName ?? "Coffee shop",
                                    yourScore: ownScore, friendScore: otherScore,
-                                   yourScoreEstimated: ownActual == nil, friendScoreEstimated: friendActual == nil))
+                                   yourScoreEstimated: ownActual == nil, friendScoreEstimated: friendActual == nil,
+                                   yourDistanceMiles: coordinate.flatMap { yourLocation?.distanceMiles(to: $0) },
+                                   friendDistanceMiles: coordinate.flatMap { friendLocation?.distanceMiles(to: $0) }))
         }
         spots.sort {
             if abs($0.jointScore - $1.jointScore) > 0.000001 { return $0.jointScore > $1.jointScore }
             return $0.shopID < $1.shopID
         }
         return FriendBlend(matchPercent: percent, sharedCafeCount: agreements.count, spots: spots)
+    }
+}
+
+/// Validated coordinates used only for local, straight-line distance calculations.
+struct BlendCoordinate: Equatable {
+    let latitude: Double
+    let longitude: Double
+
+    init?(latitude: Double?, longitude: Double?) {
+        guard let latitude, let longitude, latitude.isFinite, longitude.isFinite,
+              (-90...90).contains(latitude), (-180...180).contains(longitude) else { return nil }
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+
+    func distanceMiles(to other: BlendCoordinate) -> Double {
+        CLLocation(latitude: latitude, longitude: longitude)
+            .distance(from: CLLocation(latitude: other.latitude, longitude: other.longitude)) / 1609.344
+    }
+
+    static func savedDiscoverLocation(defaults: UserDefaults = .standard) -> BlendCoordinate? {
+        let area = defaults.dictionary(forKey: "discoverSearchArea")
+        return BlendCoordinate(latitude: area?["latitude"] as? Double, longitude: area?["longitude"] as? Double)
+    }
+
+    /// Nearby participation is optional. Don't reuse old or implausibly future-dated shared locations.
+    static func recentShared(latitude: Double?, longitude: Double?, updatedAt: Date?, now: Date = Date()) -> BlendCoordinate? {
+        guard let updatedAt, now.timeIntervalSince(updatedAt) <= 24 * 60 * 60,
+              updatedAt.timeIntervalSince(now) <= 5 * 60 else { return nil }
+        return BlendCoordinate(latitude: latitude, longitude: longitude)
     }
 }

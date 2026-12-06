@@ -2,13 +2,15 @@ import FirebaseAuth
 import UIKit
 
 final class MainTabBarController: UITabBarController {
+    private var ranksNavigation: UINavigationController?
+
+    /// Friends now lives behind the Ranks tab (header "add friend" button),
+    /// so this switches to Ranks and opens the Friends screen.
     func openFriends() {
-        if let friends = viewControllers?
-            .compactMap({ $0 as? UINavigationController })
-            .first(where: { $0.viewControllers.first is FriendsViewController }) {
-            friends.popToRootViewController(animated: false)
-            selectedViewController = friends
-        }
+        guard let ranks = ranksNavigation else { return }
+        ranks.popToRootViewController(animated: false)
+        ranks.pushViewController(FriendsViewController(), animated: false)
+        selectedViewController = ranks
     }
 
     private static func blendIcon() -> UIImage {
@@ -38,15 +40,15 @@ final class MainTabBarController: UITabBarController {
         blend.setNavigationBarHidden(true, animated: false)
         blend.tabBarItem = UITabBarItem(title: "Blend", image: Self.blendIcon(), tag: 2)
 
-        let friends = BlendNavigationController(rootViewController: FriendsViewController())
-        friends.setNavigationBarHidden(true, animated: false)
-        friends.tabBarItem = UITabBarItem(title: "Friends", image: UIImage(systemName: "person.2"), tag: 3)
+        // Replaces the old Friends tab. Friends is reachable from the leaderboard header.
+        let ranks = LeaderboardView.makeTab()
+        ranksNavigation = ranks as? UINavigationController
 
         let profile = storyboard!.instantiateViewController(withIdentifier: "Profile")
         let profileNavigation = BlendNavigationController(rootViewController: profile)
         profileNavigation.setNavigationBarHidden(true, animated: false)
         profileNavigation.tabBarItem = UITabBarItem(title: "Profile", image: UIImage(systemName: "person"), tag: 4)
-        viewControllers = [discover, feed, blend, friends, profileNavigation]
+        viewControllers = [discover, feed, blend, ranks, profileNavigation]
         tabBar.tintColor = .blendEspresso
         let appearance = UITabBarAppearance()
         appearance.configureWithOpaqueBackground()
