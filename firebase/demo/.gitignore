@@ -1,0 +1,7 @@
+node_modules
+snapshot/
+*-debug.log*
+accounts.json
+verification.json
+
+__pycache__/
