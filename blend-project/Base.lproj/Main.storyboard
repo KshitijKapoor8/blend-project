@@ -1057,6 +1057,7 @@
                         <outlet property="friendsCard" destination="TAM-hm-VPg" id="AsF-Qt-P51"/>
                         <outlet property="friendsCountLabel" destination="uP8-Uv-8PK" id="ZiW-0t-Wd4"/>
                         <outlet property="contentStack" destination="st8-pg-GsZ" id="pCs-oT-v10"/>
+                        <outlet property="tastePlaceholder" destination="A55-XY-zS4" id="demo-taste-outlet"/>
                         <outlet property="ratingsCountLabel" destination="L23-hz-1fP" id="pRc-oT-v11"/>
                         <outlet property="bioLabel" destination="VRE-e1-EHe" id="ovh-BK-SpZ"/>
                         <outlet property="profileImageView" destination="h8i-Rw-Wur" id="A1c-DV-xIf"/>

@@ -20,6 +20,9 @@ class ProfileViewController: UIViewController {
     @IBOutlet weak var friendsCountLabel: UILabel!
     @IBOutlet weak var friendsCard: UIView!
     @IBOutlet weak var contentStack: UIStackView!
+    @IBOutlet weak var tastePlaceholder: UIView!
+
+    private let tasteSummary = RatingSummaryCard(title: "Your taste")
 
     private let friendsButton = UIButton(type: .custom)
     private let friendsService = FriendsService()
@@ -55,6 +58,13 @@ class ProfileViewController: UIViewController {
             friendsButton.bottomAnchor.constraint(equalTo: friendsCard.bottomAnchor),
             friendsButton.trailingAnchor.constraint(equalTo: friendsCard.trailingAnchor)
         ])
+        if let index = contentStack.arrangedSubviews.firstIndex(of: tastePlaceholder) {
+            contentStack.removeArrangedSubview(tastePlaceholder)
+            tastePlaceholder.removeFromSuperview()
+            tasteSummary.accessibilityIdentifier = "profileTasteSummary"
+            tasteSummary.showNotice("Loading your rating averages…")
+            contentStack.insertArrangedSubview(tasteSummary, at: index)
+        }
         addRatingsSection()
     }
 
@@ -165,6 +175,7 @@ class ProfileViewController: UIViewController {
             guard let self = self, Auth.auth().currentUser?.uid == uid else { return }
             if let error = error {
                 print("Error fetching ratings: \(error.localizedDescription)")
+                self.tasteSummary.showNotice("Couldn’t load your rating averages. Reopen Profile to try again.")
                 return
             }
             let ratings = (snapshot?.documents ?? [])
@@ -180,6 +191,17 @@ class ProfileViewController: UIViewController {
                         await ShopService().addOlderRating(id: rating.documentID, data: rating.data(), user: uid)
                     }
                 }
+            }
+            var summary = ShopSummary()
+            for document in ratings {
+                guard let raw = document.data()["ratings"] as? [String: Int],
+                      let stars = ShopSummary.normalized(raw), stars.values.contains(where: { $0 > 0 }) else { continue }
+                summary = summary.applying(ShopSummary.change(from: nil, to: stars))
+            }
+            if summary.count == 0 {
+                self.tasteSummary.showNotice("Rate a café to see your category averages.")
+            } else {
+                self.tasteSummary.show(summary, person: "rating", people: "ratings")
             }
             self.ratingsCountLabel.text = "\(ratings.count)"
             self.ratings = ratings

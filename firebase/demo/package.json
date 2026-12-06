@@ -1,0 +1,14 @@
+{
+  "name": "blend-presentation-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "firebase emulators:start --project demo-blend-showcase --config ../showcase.emulator.json --only auth,firestore",
+    "seed": "node seed.mjs",
+    "verify": "node verify.mjs",
+    "check": "node --test fixture.test.mjs",
+    "snapshot": "firebase emulators:export ./snapshot --project demo-blend-showcase --config ../showcase.emulator.json --force",
+    "restore": "firebase emulators:start --project demo-blend-showcase --config ../showcase.emulator.json --only auth,firestore --import=./snapshot"
+  },
+  "dependencies": {"firebase":"12.6.0", "@firebase/rules-unit-testing":"5.0.0", "firebase-tools":"14.27.0"}
+}
