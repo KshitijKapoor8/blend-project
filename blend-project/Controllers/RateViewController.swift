@@ -1,4 +1,5 @@
 import PhotosUI
+import CoreLocation
 import UIKit
 import FirebaseAuth
 import FirebaseFirestore
@@ -16,6 +17,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
     // Set by whichever screen pushes this one (the cafe detail page).
     var shopId = ""
     var shopName = ""
+    var shopCoordinate: CLLocationCoordinate2D?
 
     // Firestore keys for each category, indexed by tag.
     private let categoryKeys = BlendScore.categoryKeys
@@ -210,6 +212,10 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
             "comment": commentTextView.text.trimmingCharacters(in: .whitespacesAndNewlines),
             "updatedAt": FieldValue.serverTimestamp()
         ]
+        if let coordinate = shopCoordinate, CLLocationCoordinate2DIsValid(coordinate),
+           coordinate.latitude.isFinite, coordinate.longitude.isFinite {
+            data["shopLocation"] = ["latitude": coordinate.latitude, "longitude": coordinate.longitude]
+        }
         // Only overwrite the photo when a new one was picked.
         if let photoURL = photoURL {
             data["photoURL"] = photoURL

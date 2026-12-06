@@ -439,7 +439,8 @@ struct LeaderboardView: View {
                         LeaderboardRow(rank: index + 1, entry: entry)
                     }
                     .buttonStyle(.plain)
-                    .disabled(entry.connection == nil)   // can't open your own row
+                    .disabled(entry.isCurrentUser)
+                    .accessibilityHint(entry.isCurrentUser ? "Your ranking" : "Opens this member’s profile")
                 }
                 if entries.isEmpty {
                     Text(viewModel.scope == .friends
@@ -572,11 +573,12 @@ extension LeaderboardView {
                 nav?.pushViewController(FriendsViewController(), animated: true)
             },
             onSelect: { entry in
-                guard let connection = entry.connection,
-                      let uid = Auth.auth().currentUser?.uid else { return }
-                nav?.pushViewController(
-                    FriendProfileViewController(connection: connection, user: uid),
-                    animated: true)
+                guard !entry.isCurrentUser, let uid = Auth.auth().currentUser?.uid else { return }
+                if let connection = entry.connection, connection.status == .accepted {
+                    nav?.pushViewController(FriendProfileViewController(connection: connection, user: uid), animated: true)
+                } else {
+                    nav?.pushViewController(NearbyMemberViewController(entry: entry), animated: true)
+                }
             }
         )
 

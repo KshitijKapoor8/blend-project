@@ -67,7 +67,12 @@ final class BlendResultViewController: UIViewController {
                 String(format: "Together %.1f / 5\nYou %.1f%@ · %@ %.1f%@",
                        spot.jointScore, spot.yourScore, spot.yourScoreEstimated ? " (estimated)" : "",
                        friend.name, spot.friendScore, spot.friendScoreEstimated ? " (estimated)" : ""), style: .subheadline)
-            let content = UIStackView(arrangedSubviews: [name, scores])
+            func miles(_ value: Double?) -> String {
+                value.map { String(format: "~%.1f mi", $0) } ?? "distance unavailable"
+            }
+            let distances = label("You: \(miles(spot.yourDistanceMiles)) · \(friend.name): \(miles(spot.friendDistanceMiles))", style: .subheadline)
+            distances.accessibilityIdentifier = "blendSpotDistances-\(index)"
+            let content = UIStackView(arrangedSubviews: [name, scores, distances])
             content.axis = .vertical
             content.spacing = 8
             content.isLayoutMarginsRelativeArrangement = true
@@ -77,6 +82,9 @@ final class BlendResultViewController: UIViewController {
             content.layer.borderWidth = index == 0 ? 2 : 1
             content.layer.borderColor = (index == 0 ? UIColor.blendMocha : UIColor.blendLine).cgColor
             items.append(content)
+        }
+        if !blend.spots.isEmpty {
+            items.append(label("Distances are approximate straight-line miles from your Discover location and your friend's recently shared Nearby location. They aren't walking or driving distances. Missing distances need café coordinates and a recent shared location saved on this device.", style: .footnote))
         }
         items.append(label("Scores use product 40%, atmosphere 25%, service 15%, seating 10%, location 10%, with equal weight for both people. Match compares category scores at shared cafés. Estimates adjust for how each person usually rates each category; they are not guaranteed preferences.",
                            style: .footnote))

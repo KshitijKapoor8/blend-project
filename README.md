@@ -270,3 +270,25 @@ this is not a spending cap. No production deployment is performed by this PR.
 `Tests/LeaderboardTests.swift` is for a hosted XCTest target and covers refresh races,
 cancellation, join/leave/failure behavior, and Ranks/Friends navigation.
 Run `firebase/nearby.rules.test.mjs` alongside the five existing emulator suites.
+
+Nearby leaderboard rows open a limited public profile with the public name and café count.
+The page refreshes the public record and friendship status; it does not read a stranger's
+private profile, bio, photos, or ratings. Members who have both enabled friend discovery can
+send a request using the existing Friends service. If your discovery is off, enabling it
+requires a separate confirmation and does not automatically send a request. Pending requests
+are labeled and cannot be resent. Accepted friends can open the existing full friend profile;
+turning off discovery does not revoke an already accepted friendship. Members who left Nearby
+show an unavailable state rather than stale profile content. Tests are in
+`Tests/NearbyMemberViewTests.swift` for a hosted XCTest target.
+
+Blend recommendations show separate approximate straight-line miles for you and the selected
+friend. Your origin is the saved Discover coordinate; the friend's origin is an opted-in Nearby
+profile already in Firestore's local cache and updated within 24 hours (future timestamps beyond
+five minutes are rejected). The Blend flow never falls back to the server for location data.
+Café coordinates are saved with future ratings made from a café detail page, within the existing
+rating write. Older ratings without coordinates, missing origins, and stale shared locations
+show `distance unavailable`; no coordinates are guessed or geocoded. Distances do not affect
+scores/order and are not driving or walking routes. Calculation uses on-device Core Location,
+with no paid directions API or Cloud Function. Existing database writes/storage still follow
+Firebase usage limits. Regression coverage is in `Tests/FriendBlendTests.swift` and the hosted
+`Tests/NearbyMemberViewTests.swift`.

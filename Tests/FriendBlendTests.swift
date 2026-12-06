@@ -51,6 +51,23 @@ struct FriendBlendTests {
         precondition(FeedComment.validatedText(String(repeating: "a", count: 501)) == nil)
         precondition(FeedComment.validatedText(String(repeating: "😀", count: 250)) != nil)
         precondition(FeedComment.validatedText(String(repeating: "😀", count: 251)) == nil)
-        print("Friend Blend and comment validation checks passed.")
+        let origin = BlendCoordinate(latitude: 30, longitude: -97)!
+        let north = BlendCoordinate(latitude: 31, longitude: -97)!
+        precondition(origin.distanceMiles(to: origin) == 0)
+        precondition((68...70).contains(origin.distanceMiles(to: north)), "Distances are converted from meters to miles")
+        precondition(BlendCoordinate(latitude: 91, longitude: -97) == nil)
+        precondition(BlendCoordinate(latitude: .nan, longitude: -97) == nil)
+        let now = Date()
+        precondition(BlendCoordinate.recentShared(latitude: 30, longitude: -97, updatedAt: now, now: now) != nil)
+        precondition(BlendCoordinate.recentShared(latitude: 30, longitude: -97, updatedAt: now.addingTimeInterval(-86401), now: now) == nil)
+        precondition(BlendCoordinate.recentShared(latitude: 30, longitude: -97, updatedAt: now.addingTimeInterval(301), now: now) == nil)
+        let located = BlendCafeRating(shopID: "local", shopName: "Local", categories: ["product": 5], coordinate: origin)
+        let distances = FriendBlend.build(yours: [located], friends: [located], yourLocation: origin, friendLocation: north)
+        precondition(distances.spots[0].yourDistanceMiles == 0)
+        precondition((68...70).contains(distances.spots[0].friendDistanceMiles!))
+        precondition(distances.spots[0].jointScore == 5, "Distance does not change taste ranking")
+        let missing = FriendBlend.build(yours: [located], friends: [located])
+        precondition(missing.spots[0].yourDistanceMiles == nil && missing.spots[0].friendDistanceMiles == nil)
+        print("Friend Blend, distance, and comment validation checks passed.")
     }
 }

@@ -338,6 +338,7 @@ final class CafeDetailViewController: UIViewController {
         guard let rate = storyboard.instantiateViewController(withIdentifier: "Rate") as? RateViewController else { return }
         rate.shopId = Self.shopId(for: cafe.mapItem)
         rate.shopName = shopName
+        rate.shopCoordinate = cafe.mapItem.location.coordinate
         totalsNeedReload = true
         navigationController?.pushViewController(rate, animated: true)
     }
