@@ -2,6 +2,9 @@ import FirebaseAuth
 import UIKit
 
 final class FriendsViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate {
+    var onClose: (() -> Void)?
+    var onPendingRequestsChanged: ((Int) -> Void)?
+
     private enum Mode: Int { case friends, requests, find }
     private enum Row {
         case connection(FriendConnection)
@@ -70,7 +73,22 @@ final class FriendsViewController: UIViewController, UITableViewDataSource, UITa
         table.refreshControl = refresh
         refresh.addTarget(self, action: #selector(reload), for: .valueChanged)
 
-        let stack = UIStackView(arrangedSubviews: [title, tabs, search, status, discoveryButton, retryButton, table])
+        let header = UIStackView(arrangedSubviews: [title])
+        header.alignment = .center
+        header.spacing = 12
+        if onClose != nil {
+            let done = UIButton(type: .system)
+            done.setTitle("Done", for: .normal)
+            done.tintColor = .blendEspresso
+            done.titleLabel?.font = .preferredFont(forTextStyle: .headline)
+            done.titleLabel?.adjustsFontForContentSizeCategory = true
+            done.accessibilityLabel = "Close Friends"
+            done.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            done.setContentHuggingPriority(.required, for: .horizontal)
+            done.addAction(UIAction { [weak self] _ in self?.onClose?() }, for: .touchUpInside)
+            header.addArrangedSubview(done)
+        }
+        let stack = UIStackView(arrangedSubviews: [header, tabs, search, status, discoveryButton, retryButton, table])
         stack.axis = .vertical
         stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -246,8 +264,9 @@ final class FriendsViewController: UIViewController, UITableViewDataSource, UITa
         let incoming = pending.filter { $0.recipient == user }
         let outgoing = pending.filter { $0.sender == user }
         tabs.setTitle(incoming.isEmpty ? "Requests" : "Requests (\(incoming.count))", forSegmentAt: Mode.requests.rawValue)
-        // The tab shows the navigation controller's item, not this screen's.
-        navigationController?.tabBarItem.badgeValue = incoming.isEmpty ? nil : String(incoming.count)
+        // The shared presentation reports pending requests to the Feed tab.
+        if let onPendingRequestsChanged { onPendingRequestsChanged(incoming.count) }
+        else { navigationController?.tabBarItem.badgeValue = incoming.isEmpty ? nil : String(incoming.count) }
 
         let guidance: String
         sections = []

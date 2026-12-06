@@ -21,7 +21,7 @@ We did not have any significant deviations for beta
 
 ## Beta: Friends and Maps
 
-- **Friends:** Open the tab or tap the Friends card in Profile. In **Find**, enable discovery and search for a teammate's exact username. Both accounts need to opt in before a request can be sent. **Requests** separates received and sent requests. The recipient can accept or decline, the sender can cancel, and either friend can remove the connection. Pull to refresh for updates. Profile counts accepted friends.
+- **Friends:** Tap the person-plus button in Feed or the Friends card in Profile. In **Find**, enable discovery and search for a teammate's exact username. Both accounts need to opt in before a request can be sent. **Requests** separates received and sent requests. The recipient can accept or decline, the sender can cancel, and either friend can remove the connection. Pull to refresh for updates. Profile counts accepted friends.
 - **Maps:** In **Discover**, pick a location and radius, then switch between **List** and **Map**. The same café results and name filter power both views. The map outlines the selected radius, pins matching shops, and can recenter after panning. Open a list row or a pin's details button to go to the coffee shop's page, where the user can view the place or get walking directions in Apple Maps. Edit the radius in place with **Apply radius**. No extra map key or device-location permission is needed.
 
 ## Beta: Feed
@@ -296,3 +296,11 @@ Firebase usage limits. Regression coverage is in `Tests/FriendBlendTests.swift` 
 The Blend result screen keeps only the match, café cards, individual scores/distances, and
 share action; the scoring and distance explanations are documented here instead of in bottom
 footnotes. The compact card spacing groups recommendations and separates the share button.
+
+
+Friend management opens in a separate sheet from Feed’s person-plus button or Profile’s
+Friends card (the existing Blend shortcut uses the same sheet). Done or a swipe down returns
+to the original tab and navigation position. Ranks has no friend-management button or Friends
+screen in its stack; it remains focused on Friends/Nearby rankings and member profiles.
+Pending friend-request badges are displayed on Feed. No database/rules changes are needed
+for this navigation update.
