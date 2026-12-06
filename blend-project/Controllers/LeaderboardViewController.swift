@@ -320,14 +320,11 @@ final class LeaderboardViewModel: ObservableObject {
 
 struct LeaderboardView: View {
     @StateObject private var viewModel: LeaderboardViewModel
-    private let onOpenFriends: () -> Void
     private let onSelect: (LeaderboardEntry) -> Void
 
     init(viewModel: @autoclosure @escaping () -> LeaderboardViewModel,
-         onOpenFriends: @escaping () -> Void = {},
          onSelect: @escaping (LeaderboardEntry) -> Void = { _ in }) {
         _viewModel = StateObject(wrappedValue: viewModel())
-        self.onOpenFriends = onOpenFriends
         self.onSelect = onSelect
     }
 
@@ -368,13 +365,6 @@ struct LeaderboardView: View {
                     .foregroundColor(Theme.espresso.opacity(0.75))
             }
             Spacer()
-            Button(action: onOpenFriends) {
-                Image(systemName: "person.badge.plus")
-                    .font(.system(size: 20))
-                    .foregroundColor(Theme.espresso)
-                    .frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("Manage friends")
         }
     }
 
@@ -569,9 +559,6 @@ extension LeaderboardView {
 
         let root = LeaderboardView(
             viewModel: LeaderboardViewModel(service: service),
-            onOpenFriends: {
-                nav?.pushViewController(FriendsViewController(), animated: true)
-            },
             onSelect: { entry in
                 guard !entry.isCurrentUser, let uid = Auth.auth().currentUser?.uid else { return }
                 if let connection = entry.connection, connection.status == .accepted {

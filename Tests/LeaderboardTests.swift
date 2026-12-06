@@ -5,22 +5,49 @@ import FirebaseFirestore
 
 @MainActor
 final class LeaderboardTests: XCTestCase {
+    private static var retainedTabs: MainTabBarController?
     override func setUp() async throws { try await Firestore.firestore().disableNetwork() }
-    func testRanksAndFriendsNavigation() {
+    func testFriendsSheetPreservesOriginAndRanksStack() async throws {
         let saved = UserDefaults.standard.object(forKey: "discoverSearchArea")
         UserDefaults.standard.removeObject(forKey: "discoverSearchArea")
         defer { if let saved { UserDefaults.standard.set(saved, forKey: "discoverSearchArea") } }
         let tabs = UIStoryboard(name: "Main", bundle: nil).instantiateViewController(withIdentifier: "MainTabs") as! MainTabBarController
         let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first { $0.isKeyWindow }!
+        tabs.loadViewIfNeeded()
+        tabs.selectedIndex = 1
+        Self.retainedTabs = tabs
         window.rootViewController = tabs
         window.makeKeyAndVisible()
-        tabs.loadViewIfNeeded()
+        tabs.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(tabs.viewControllers?.map { $0.tabBarItem.title ?? "" }, ["Discover", "Feed", "Blend", "Ranks", "Profile"])
-        tabs.openFriends()
-        let nav = tabs.selectedViewController as! UINavigationController
-        XCTAssertTrue(nav.topViewController is FriendsViewController)
-        XCTAssertEqual(nav.viewControllers.count, 2)
+        let ranks = tabs.viewControllers![3] as! UINavigationController
+        for index in [1, 4, 2] {
+            tabs.selectedIndex = index
+            tabs.openFriends()
+            for _ in 0..<100 {
+                if let presented = tabs.presentedViewController, !presented.isBeingPresented { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let nav = try XCTUnwrap(tabs.presentedViewController as? UINavigationController)
+            let friends = try XCTUnwrap(nav.topViewController as? FriendsViewController)
+            XCTAssertEqual(tabs.selectedIndex, index)
+            XCTAssertEqual(ranks.viewControllers.count, 1)
+            let close = descendants(friends.view).compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == "Close Friends" }
+            XCTAssertNotNil(close)
+            friends.onPendingRequestsChanged?(2)
+            XCTAssertEqual(tabs.viewControllers![1].tabBarItem.badgeValue, "2")
+            close?.sendActions(for: .touchUpInside)
+            for _ in 0..<100 {
+                if tabs.presentedViewController == nil { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertNil(tabs.presentedViewController)
+            XCTAssertEqual(tabs.selectedIndex, index)
+        }
+        tabs.viewControllers![1].tabBarItem.badgeValue = nil
     }
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
     func testConcurrentRefreshKeepsNewestResult() async throws {
         let service = ControlledService()
         let model = LeaderboardViewModel(service: service)
