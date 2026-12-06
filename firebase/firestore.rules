@@ -240,17 +240,29 @@ service cloud.firestore {
     match /coffeePreferences/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || acceptedFriend(uid));
       allow create, update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['importance', 'updatedAt'])
-        && request.resource.data.importance.keys().hasAll(['product', 'vibe', 'service', 'seating', 'location'])
-        && request.resource.data.importance.keys().hasOnly(['product', 'vibe', 'service', 'seating', 'location'])
-        && validPriority(request.resource.data.importance['product'])
-        && validPriority(request.resource.data.importance['vibe'])
-        && validPriority(request.resource.data.importance['service'])
-        && validPriority(request.resource.data.importance['seating'])
-        && validPriority(request.resource.data.importance['location'])
+        && ((request.resource.data.keys().hasOnly(['importance', 'updatedAt'])
+             && request.resource.data.importance.keys().hasAll(['product', 'vibe', 'service', 'seating', 'location'])
+             && request.resource.data.importance.keys().hasOnly(['product', 'vibe', 'service', 'seating', 'location'])
+             && validPriority(request.resource.data.importance['product'])
+             && validPriority(request.resource.data.importance['vibe'])
+             && validPriority(request.resource.data.importance['service'])
+             && validPriority(request.resource.data.importance['seating'])
+             && validPriority(request.resource.data.importance['location']))
+            || (request.resource.data.keys().hasOnly(['percentages', 'updatedAt'])
+                && request.resource.data.percentages.keys().hasAll(['product', 'vibe', 'service', 'seating', 'location'])
+                && request.resource.data.percentages.keys().hasOnly(['product', 'vibe', 'service', 'seating', 'location'])
+                && validPercent(request.resource.data.percentages['product'])
+                && validPercent(request.resource.data.percentages['vibe'])
+                && validPercent(request.resource.data.percentages['service'])
+                && validPercent(request.resource.data.percentages['seating'])
+                && validPercent(request.resource.data.percentages['location'])
+                && request.resource.data.percentages['product'] + request.resource.data.percentages['vibe']
+                   + request.resource.data.percentages['service'] + request.resource.data.percentages['seating']
+                   + request.resource.data.percentages['location'] == 100))
         && request.resource.data.updatedAt == request.time;
       allow delete: if signedIn() && request.auth.uid == uid;
     }
+    function validPercent(value) { return value is int && value >= 5 && value <= 80 && value % 5 == 0; }
     function validPriority(value) { return value is int && value >= 1 && value <= 5; }
 
     // Nearby profiles are explicit opt-in and contain no address or area-name field.

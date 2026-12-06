@@ -97,6 +97,23 @@ struct FriendBlendTests {
         precondition(abs(predictedCoffee.spots.first { $0.shopID == "d" }!.yourScore - 4) < 0.000001)
         precondition(abs(predictedVibe.spots.first { $0.shopID == "d" }!.yourScore - 1) < 0.000001)
         precondition(predictedVibe.spots.first { $0.shopID == "d" }!.yourScoreEstimated)
-        print("Friend Blend, survey, distance, and comment validation checks passed.")
+        var mix = CoffeePreferences.initial
+        precondition(mix.percentages.values.reduce(0, +) == 100)
+        precondition(mix.percentages["product"] == 40)
+        for key in BlendScore.categoryKeys {
+            for value in stride(from: 5, through: 80, by: 5) {
+                mix = mix.adjusting(key, to: value)
+                precondition(mix.percentages[key] == value)
+                precondition(mix.percentages.values.reduce(0, +) == 100)
+                precondition(mix.percentages.values.allSatisfy { (5...80).contains($0) && $0 % 5 == 0 })
+                precondition(abs(mix.weights.values.reduce(0, +) - 1) < 0.000001)
+            }
+        }
+        precondition(CoffeePreferences(percentages: ["product": 41, "vibe": 24, "service": 15, "seating": 10, "location": 10]) == nil)
+        precondition(CoffeePreferences(percentages: ["product": 40, "vibe": 20, "service": 15, "seating": 10, "location": 10]) == nil)
+        precondition(coffeeFirst.isLegacy && abs(coffeeFirst.weights["product"]! - 4.0/14) < 0.000001)
+        precondition(coffeeFirst.percentages.values.reduce(0, +) == 100)
+        precondition(coffeeFirst.percentages.values.allSatisfy { $0 % 5 == 0 })
+        print("Friend Blend, percentage steps, survey, distance, and comment validation checks passed.")
     }
 }
