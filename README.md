@@ -292,3 +292,7 @@ scores/order and are not driving or walking routes. Calculation uses on-device C
 with no paid directions API or Cloud Function. Existing database writes/storage still follow
 Firebase usage limits. Regression coverage is in `Tests/FriendBlendTests.swift` and the hosted
 `Tests/NearbyMemberViewTests.swift`.
+
+The Blend result screen keeps only the match, café cards, individual scores/distances, and
+share action; the scoring and distance explanations are documented here instead of in bottom
+footnotes. The compact card spacing groups recommendations and separates the share button.

@@ -83,11 +83,6 @@ final class BlendResultViewController: UIViewController {
             content.layer.borderColor = (index == 0 ? UIColor.blendMocha : UIColor.blendLine).cgColor
             items.append(content)
         }
-        if !blend.spots.isEmpty {
-            items.append(label("Distances are approximate straight-line miles from your Discover location and your friend's recently shared Nearby location. They aren't walking or driving distances. Missing distances need café coordinates and a recent shared location saved on this device.", style: .footnote))
-        }
-        items.append(label("Scores use product 40%, atmosphere 25%, service 15%, seating 10%, location 10%, with equal weight for both people. Match compares category scores at shared cafés. Estimates adjust for how each person usually rates each category; they are not guaranteed preferences.",
-                           style: .footnote))
         let share = UIButton(type: .system)
         var config = UIButton.Configuration.filled()
         config.title = "Share this Blend"
@@ -99,10 +94,17 @@ final class BlendResultViewController: UIViewController {
         share.heightAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
         share.isEnabled = !blend.spots.isEmpty
         share.addTarget(self, action: #selector(shareBlend(_:)), for: .touchUpInside)
+        let lastContent = items.last
         items.append(share)
         let stack = UIStackView(arrangedSubviews: items)
         stack.axis = .vertical
-        stack.spacing = 20
+        stack.spacing = 12
+        stack.setCustomSpacing(8, after: back)
+        stack.setCustomSpacing(16, after: title)
+        stack.setCustomSpacing(8, after: diagram)
+        stack.setCustomSpacing(24, after: basis)
+        stack.setCustomSpacing(12, after: heading)
+        if let lastContent { stack.setCustomSpacing(24, after: lastContent) }
         stack.translatesAutoresizingMaskIntoConstraints = false
         let scroll = UIScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
