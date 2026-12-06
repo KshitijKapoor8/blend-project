@@ -53,6 +53,17 @@ struct FeedItemTests {
         assert(authors["k"]!.initials == "KC")
         assert(authors["p"]!.initials == "P")
         assert(FriendProfile(id: "e", name: " ", username: "e").initials == "?")
+        func branch(_ id: String, name: String) -> FeedRating {
+            FeedRating(id: id, userId: "p", shopName: name, score: 4, categories: [:], comment: "",
+                       photoURL: nil, likedBy: [], createdAt: now, updatedAt: now)
+        }
+        assert(LeaderboardCounts.distinctShops([branch("p_north", name: "Starbucks"),
+                                               branch("p_south", name: "Starbucks")]) == 2,
+               "Separate locations with the same name count separately")
+        assert(LeaderboardCounts.distinctShops([branch("p_north", name: "Old name"),
+                                               branch("p_north", name: "New name")]) == 1,
+               "One shop is not counted twice when its name changes")
+        assert(LeaderboardCounts.distinctShops([]) == 0)
         print("All feed checks passed.")
     }
 }

@@ -246,3 +246,53 @@ disables Firestore networking before UI actions. The checks cover heart/comment
 callbacks and cell reuse, successful and failed comment posting, friend selection,
 the Venn result layout, and the five-tab navigation. An isolated hosted target
 was used for verification so the shipping Xcode project is not reconfigured.
+
+## Leaderboard review fixes (based on PR #24)
+
+Friends ranks count distinct rating document IDs (one user/shop pair), so different locations
+with the same café name count separately. Nearby participation is **off by default**. Choose
+**Ranks → Nearby → Join nearby rankings** to share your profile name, café count, and Discover
+search coordinate rounded to about 1 km. The saved address/place name is never published.
+**Leave nearby rankings** removes the public record and disables participation in the same
+batch; failed changes are shown rather than silently claiming success. Startup does not
+publish or refresh a nearby profile. Participating profiles update when their owner refreshes
+Nearby; the UI explains that counts/locations may be stale and that results are a bounded
+sample of at most 100 profiles in the latitude band around the search, filtered by radius.
+
+Publish the updated `firebase/firestore.rules` with the app change. The rules allow bounded
+signed-in queries, require ownership and explicit private-profile consent for writes, validate
+fields/counts/coarse coordinates/timestamps, reject address fields, and enforce removal of the
+nearby record when opting out or deleting the private profile. No Cloud Function or paid
+places API is added. Existing Firestore operations count toward the project's usage limits;
+this is not a spending cap. No production deployment is performed by this PR.
+
+`Tests/FeedItemTests.swift` covers same-name locations and renamed shops.
+`Tests/LeaderboardTests.swift` is for a hosted XCTest target and covers refresh races,
+cancellation, join/leave/failure behavior, and Ranks/Friends navigation.
+Run `firebase/nearby.rules.test.mjs` alongside the five existing emulator suites.
+
+Nearby leaderboard rows open a limited public profile with the public name and café count.
+The page refreshes the public record and friendship status; it does not read a stranger's
+private profile, bio, photos, or ratings. Members who have both enabled friend discovery can
+send a request using the existing Friends service. If your discovery is off, enabling it
+requires a separate confirmation and does not automatically send a request. Pending requests
+are labeled and cannot be resent. Accepted friends can open the existing full friend profile;
+turning off discovery does not revoke an already accepted friendship. Members who left Nearby
+show an unavailable state rather than stale profile content. Tests are in
+`Tests/NearbyMemberViewTests.swift` for a hosted XCTest target.
+
+Blend recommendations show separate approximate straight-line miles for you and the selected
+friend. Your origin is the saved Discover coordinate; the friend's origin is an opted-in Nearby
+profile already in Firestore's local cache and updated within 24 hours (future timestamps beyond
+five minutes are rejected). The Blend flow never falls back to the server for location data.
+Café coordinates are saved with future ratings made from a café detail page, within the existing
+rating write. Older ratings without coordinates, missing origins, and stale shared locations
+show `distance unavailable`; no coordinates are guessed or geocoded. Distances do not affect
+scores/order and are not driving or walking routes. Calculation uses on-device Core Location,
+with no paid directions API or Cloud Function. Existing database writes/storage still follow
+Firebase usage limits. Regression coverage is in `Tests/FriendBlendTests.swift` and the hosted
+`Tests/NearbyMemberViewTests.swift`.
+
+The Blend result screen keeps only the match, café cards, individual scores/distances, and
+share action; the scoring and distance explanations are documented here instead of in bottom
+footnotes. The compact card spacing groups recommendations and separates the share button.
