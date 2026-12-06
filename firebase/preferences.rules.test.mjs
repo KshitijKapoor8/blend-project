@@ -28,6 +28,16 @@ test('coffee priorities are validated and shared only with accepted friends',asy
   await assertFails(setDoc(ref(alex),{...valid(),email:'private@example.test'}));
   await assertFails(setDoc(ref(alex),{importance,updatedAt:new Date(0)}));
   await assertSucceeds(setDoc(ref(alex),{importance:{...importance,product:1},updatedAt:serverTimestamp()}));
+  const percentages={product:40,vibe:25,service:15,seating:10,location:10};
+  await assertSucceeds(setDoc(ref(alex),{percentages,updatedAt:serverTimestamp()}));
+  await assertSucceeds(getDoc(ref(blair)));
+  for(const invalid of [{...percentages,product:41,vibe:24},{...percentages,product:0},{...percentages,product:85},
+                        {...percentages,product:35},{...percentages,product:40.5},{product:100},{...percentages,extra:5}]) {
+    await assertFails(setDoc(ref(alex),{percentages:invalid,updatedAt:serverTimestamp()}));
+  }
+  await assertFails(setDoc(ref(alex),{percentages,importance,updatedAt:serverTimestamp()}));
+  await assertFails(setDoc(ref(alex),{percentages,updatedAt:serverTimestamp(),email:'private@example.test'}));
+  await assertFails(setDoc(ref(alex),{percentages,updatedAt:new Date(0)}));
   await env.withSecurityRulesDisabled(ctx=>deleteDoc(doc(ctx.firestore(),'friendConnections','alex:blair')));
   await assertFails(getDoc(ref(blair)));
   await assertSucceeds(deleteDoc(ref(alex)));

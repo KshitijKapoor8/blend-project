@@ -1,20 +1,59 @@
 import Foundation
 
-/// Stated category importance, separate from a café's review stars.
+/// Percentage shares for Blend fit, separate from café review stars.
 struct CoffeePreferences: Equatable {
-    let importance: [String: Int]
+    let percentages: [String: Int]
+    private let legacyWeights: [String: Double]?
+    var isLegacy: Bool { legacyWeights != nil }
 
+    init?(percentages: [String: Int]) {
+        guard Set(percentages.keys) == Set(BlendScore.categoryKeys),
+              percentages.values.allSatisfy({ (5...80).contains($0) && $0 % 5 == 0 }),
+              percentages.values.reduce(0, +) == 100 else { return nil }
+        self.percentages = percentages
+        legacyWeights = nil
+    }
+
+    /// Older 1–5 surveys keep their exact scoring until the user edits and saves them.
     init?(importance: [String: Int]) {
         guard Set(importance.keys) == Set(BlendScore.categoryKeys),
               importance.values.allSatisfy({ (1...5).contains($0) }) else { return nil }
-        self.importance = importance
+        let sum = Double(importance.values.reduce(0, +))
+        legacyWeights = importance.mapValues { Double($0) / sum }
+        percentages = Self.allocate(keys: BlendScore.categoryKeys, totalUnits: 20, weights: importance.mapValues(Double.init))
+            .mapValues { $0 * 5 }
     }
 
-    var weights: [String: Double] {
-        let total = Double(importance.values.reduce(0, +))
-        return importance.mapValues { Double($0) / total }
+    var weights: [String: Double] { legacyWeights ?? percentages.mapValues { Double($0) / 100 } }
+
+    func adjusting(_ key: String, to value: Int) -> CoffeePreferences {
+        guard BlendScore.categoryKeys.contains(key) else { return self }
+        let target = min(80, max(5, Int((Double(value) / 5).rounded()) * 5))
+        let others = BlendScore.categoryKeys.filter { $0 != key }
+        var result = Self.allocate(keys: others, totalUnits: (100 - target) / 5,
+                                   weights: percentages.mapValues(Double.init)).mapValues { $0 * 5 }
+        result[key] = target
+        return CoffeePreferences(percentages: result) ?? self
     }
 
-    static let initial = CoffeePreferences(importance: Dictionary(uniqueKeysWithValues: BlendScore.categoryKeys.map { ($0, 3) }))!
+    /// Allocate whole 5% units proportionally, keeping at least one unit per category.
+    private static func allocate(keys: [String], totalUnits: Int, weights: [String: Double]) -> [String: Int] {
+        let sum = keys.reduce(0.0) { $0 + (weights[$1] ?? 0) }
+        let desired = Dictionary(uniqueKeysWithValues: keys.map { ($0, (weights[$0] ?? 0) / sum * Double(totalUnits)) })
+        var result = Dictionary(uniqueKeysWithValues: keys.map { ($0, 1) })
+        for _ in keys.count..<totalUnits {
+            // Stable category order breaks equal rounding remainders consistently.
+            var next = keys[0]
+            for key in keys.dropFirst() {
+                let candidateDeficit = (desired[key] ?? 0) - Double(result[key] ?? 0)
+                let currentDeficit = (desired[next] ?? 0) - Double(result[next] ?? 0)
+                if candidateDeficit > currentDeficit + 0.000001 { next = key }
+            }
+            result[next, default: 0] += 1
+        }
+        return result
+    }
+
+    static let initial = CoffeePreferences(percentages: ["product": 40, "vibe": 25, "service": 15, "seating": 10, "location": 10])!
     static let titles = ["product": "Coffee & drinks", "vibe": "Atmosphere", "service": "Service", "seating": "Seating", "location": "Location"]
 }

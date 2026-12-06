@@ -15,8 +15,10 @@ final class CoffeePreferenceService: CoffeePreferenceProviding {
         // Default source refreshes online and uses an existing cached record offline.
         let snapshot = try await db.collection("coffeePreferences").document(user).getDocument()
         guard snapshot.exists else { return nil }
-        guard let importance = snapshot.data()?["importance"] as? [String: Int],
-              let preferences = CoffeePreferences(importance: importance) else {
+        let data = snapshot.data() ?? [:]
+        let preferences = (data["percentages"] as? [String: Int]).flatMap { CoffeePreferences(percentages: $0) }
+            ?? (data["importance"] as? [String: Int]).flatMap { CoffeePreferences(importance: $0) }
+        guard let preferences else {
             throw FriendsError.invalidProfile
         }
         if Auth.auth().currentUser?.uid == user {
@@ -29,7 +31,7 @@ final class CoffeePreferenceService: CoffeePreferenceProviding {
         guard Auth.auth().currentUser?.uid == user else { throw LeaderboardError.signedOut }
         let reference = db.collection("coffeePreferences").document(user)
         if let preferences {
-            try await reference.setData(["importance": preferences.importance, "updatedAt": FieldValue.serverTimestamp()])
+            try await reference.setData(["percentages": preferences.percentages, "updatedAt": FieldValue.serverTimestamp()])
         } else {
             try await reference.delete()
         }

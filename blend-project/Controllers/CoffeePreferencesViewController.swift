@@ -12,6 +12,9 @@ final class CoffeePreferencesViewController: UIViewController {
     private let skipButton = UIButton(type: .system)
     private var loadedUser: String?
     private var busy = false
+    private var mix = CoffeePreferences.initial
+    private let totalLabel = UILabel()
+    private var stepButtons: [UIButton] = []
 
     init(service: CoffeePreferenceProviding? = nil, currentUserID: @escaping () -> String? = { Auth.auth().currentUser?.uid }) {
         self.service = service ?? CoffeePreferenceService()
@@ -32,8 +35,11 @@ final class CoffeePreferencesViewController: UIViewController {
         back.addTarget(self, action: #selector(backTapped(_:)), for: .touchUpInside)
         let heading = label("Coffee preferences", .largeTitle)
         heading.accessibilityTraits = .header
-        let explanation = label("What matters when you choose a café? Set each category from 1 (a little) to 5 (a lot). This personalizes Blend fit, not your reviews.", .body)
-        var items: [UIView] = [back, heading, explanation]
+        let explanation = label("Adjust in 5% steps. The other categories rebalance to keep the total at 100%. Each category keeps at least 5%.", .body)
+        totalLabel.font = .preferredFont(forTextStyle: .headline)
+        totalLabel.textColor = .blendEspresso
+        totalLabel.accessibilityIdentifier = "coffeePreferencesTotal"
+        var items: [UIView] = [back, heading, explanation, totalLabel]
         for key in BlendScore.categoryKeys {
             let title = label(CoffeePreferences.titles[key] ?? key, .headline)
             let value = label("", .subheadline)
@@ -42,19 +48,24 @@ final class CoffeePreferencesViewController: UIViewController {
             row.spacing = 12
             value.setContentHuggingPriority(.required, for: .horizontal)
             let slider = ImportanceSlider()
-            slider.minimumValue = 1
-            slider.maximumValue = 5
-            slider.value = 3
+            slider.minimumValue = 5
+            slider.maximumValue = 80
+            slider.value = Float(mix.percentages[key] ?? 20)
             slider.tintColor = .blendMocha
             slider.accessibilityLabel = "\(CoffeePreferences.titles[key] ?? key) importance"
             slider.accessibilityIdentifier = "priority-\(key)"
             slider.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
             slider.addAction(UIAction { [weak self, weak slider] _ in
-                if let slider { slider.value = slider.value.rounded() }
-                self?.updateValues()
+                guard let self, let slider else { return }
+                self.mix = self.mix.adjusting(key, to: Int(slider.value.rounded()))
+                self.updateValues()
             }, for: .valueChanged)
             sliders[key] = slider
-            let card = UIStackView(arrangedSubviews: [row, slider])
+            let minus = stepButton(symbol: "minus.circle", key: key, slider: slider, change: -5)
+            let plus = stepButton(symbol: "plus.circle", key: key, slider: slider, change: 5)
+            let controls = UIStackView(arrangedSubviews: [minus, slider, plus])
+            controls.spacing = 8
+            let card = UIStackView(arrangedSubviews: [row, controls])
             card.axis = .vertical
             card.spacing = 4
             card.backgroundColor = .blendCard
@@ -94,18 +105,33 @@ final class CoffeePreferencesViewController: UIViewController {
         load()
     }
 
-    private var selection: CoffeePreferences {
-        CoffeePreferences(importance: sliders.mapValues { Int($0.value.rounded()) }) ?? .initial
-    }
+    private var selection: CoffeePreferences { mix }
 
     private func updateValues() {
-        let preferences = selection
         for key in BlendScore.categoryKeys {
-            let value = preferences.importance[key] ?? 3
-            let percent = Int(((preferences.weights[key] ?? 0) * 100).rounded())
-            values[key]?.text = "\(value)/5 · \(percent)%"
-            sliders[key]?.accessibilityValue = "\(value) out of 5, approximately \(percent) percent of your fit score"
+            let percent = mix.percentages[key] ?? 20
+            values[key]?.text = "\(percent)%"
+            sliders[key]?.value = Float(percent)
+            sliders[key]?.accessibilityValue = "\(percent) percent of your fit score"
         }
+        totalLabel.text = "Total: \(mix.percentages.values.reduce(0, +))%"
+    }
+
+    private func stepButton(symbol: String, key: String, slider: UISlider, change: Int) -> UIButton {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: symbol), for: .normal)
+        button.tintColor = .blendEspresso
+        button.accessibilityLabel = "\(change > 0 ? "Increase" : "Decrease") \(CoffeePreferences.titles[key] ?? key) by 5 percentage points"
+        button.accessibilityIdentifier = "\(change > 0 ? "increase" : "decrease")-\(key)"
+        button.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        stepButtons.append(button)
+        button.addAction(UIAction { [weak self, weak slider] _ in
+            guard let self, !self.busy, let slider else { return }
+            slider.value = min(slider.maximumValue, max(slider.minimumValue, slider.value + Float(change)))
+            slider.sendActions(for: .valueChanged)
+        }, for: .touchUpInside)
+        return button
     }
 
     private func load() {
@@ -117,12 +143,11 @@ final class CoffeePreferencesViewController: UIViewController {
             do {
                 let saved = try await self.service.load(user: user)
                 guard self.currentUserID() == user else { self.status.text = "Your account changed. Reopen this page."; return }
-                let preferences = saved ?? .initial
-                for key in BlendScore.categoryKeys { self.sliders[key]?.value = Float(preferences.importance[key] ?? 3) }
+                self.mix = CoffeePreferences(percentages: (saved ?? .initial).percentages) ?? .initial
                 self.loadedUser = user
                 self.updateValues()
                 self.setBusy(false)
-                self.status.text = saved == nil ? "No survey saved. Until you save, Blend uses the default priorities." : nil
+                self.status.text = saved?.isLegacy == true ? "Your older priorities are shown in 5% steps. Save to apply this mix." : saved == nil ? "This is the default mix. Adjust it and save, or keep the defaults." : nil
             } catch {
                 self.status.text = "Couldn't load your preferences. Reopen this page when connected to avoid replacing saved choices."
             }
@@ -155,6 +180,7 @@ final class CoffeePreferencesViewController: UIViewController {
     private func setBusy(_ value: Bool) {
         busy = value
         sliders.values.forEach { $0.isEnabled = !value }
+        stepButtons.forEach { $0.isEnabled = !value }
         saveButton.isEnabled = !value
         defaultsButton.isEnabled = !value
         skipButton.isEnabled = loadedUser == nil || !value
@@ -180,14 +206,14 @@ final class CoffeePreferencesViewController: UIViewController {
     }
 }
 
-/// VoiceOver moves one whole survey step instead of rounding away a fractional increment.
+/// VoiceOver moves one 5% survey step instead of rounding away a fractional increment.
 private final class ImportanceSlider: UISlider {
     override func accessibilityIncrement() {
-        value = min(maximumValue, value + 1)
+        value = min(maximumValue, value + 5)
         sendActions(for: .valueChanged)
     }
     override func accessibilityDecrement() {
-        value = max(minimumValue, value - 1)
+        value = max(minimumValue, value - 5)
         sendActions(for: .valueChanged)
     }
 }

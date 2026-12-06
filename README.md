@@ -314,13 +314,18 @@ for this navigation update.
 The first Blend visit offers optional **Set preferences / Not now** actions. Skipping or
 successfully making a first Blend hides the prompt, and account creation has no added step.
 **Profile → Settings → Coffee preferences** is the permanent edit/reset entry point.
-The five sliders ask category importance from 1 to 5, not satisfaction stars for another café.
-Saved values are normalized by their sum; Use default priorities deletes the custom record.
-The neutral unsaved slider positions are a proposed mix, and the editor explicitly states
-that defaults remain active until Save. Loading failures prevent accidental replacement of
+The five sliders assign percentage shares in 5-point steps, with +/− controls for exact
+adjustments. The other categories rebalance proportionally in whole steps to keep the total
+at 100%, with at least 5% each (maximum 80% for one category). The editor starts with the
+actual default mix: 40%, 25%, 15%, 10%, 10%. Use default priorities deletes the custom record.
+Older 1–5 surveys keep their exact scoring until edited; the editor shows their rounded 5%
+mix and explains that Save applies it. Loading failures prevent accidental replacement of
 existing answers; failed saves preserve the form for retry.
 
-`coffeePreferences/{uid}` contains only five integer importance values and a server timestamp.
+`coffeePreferences/{uid}` contains a five-key `percentages` map and a server timestamp.
+The new client/rules also read older `importance` records, preserving their exact weights
+until resaved. Older app versions that only understand importance records must be updated
+to read the new percentage format.
 Owners can edit/reset, accepted friends can read an individual record for Blend, and others
 (including pending friends) cannot read. Collection listing is denied. Publish the included
 rules before rolling out this client. The service loads both preference records when creating
@@ -343,7 +348,8 @@ and historical mean adjustments are estimates. For example, with only coffee 5/5
 2/5 rated, importance 4:1 gives fit 4.4 while importance 1:4 gives fit 2.6; together is 3.5.
 
 Checks: the pure FriendBlend suite covers normalization, differing personal fits, ranking
-changes, estimated fits, default review scoring, symmetry, missing categories, and distances.
-`Tests/CoffeePreferencesViewTests.swift` covers first-use skip, editor/save/reset/failure,
+changes, estimated fits, default review scoring, symmetry, missing categories, distances,
+5% rebalancing across every category and target, and legacy survey weights.
+`Tests/CoffeePreferencesViewTests.swift` covers first-use skip, 5% buttons/VoiceOver, editor/save/reset/failure,
 Settings wiring, and the unchanged taste-match label. `firebase/preferences.rules.test.mjs`
 covers validation, ownership, accepted-friend privacy, revoked access, and reset behavior.

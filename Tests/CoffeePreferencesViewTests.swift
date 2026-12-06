@@ -8,7 +8,7 @@ final class CoffeePreferencesViewTests: XCTestCase {
     private static var retainedRoots: [UIViewController] = []
     override func setUp() async throws { try await Firestore.firestore().disableNetwork() }
 
-    func testSurveySavesRoundedImportanceAndReturns() async throws {
+    func testSurveySavesFivePercentStepsAndReturns() async throws {
         let service = PreferenceFixture()
         let (page, nav) = show(service)
         try await Task.sleep(for: .milliseconds(100))
@@ -16,13 +16,19 @@ final class CoffeePreferencesViewTests: XCTestCase {
         let sliders = views.compactMap { $0 as? UISlider }
         XCTAssertEqual(sliders.count, 5)
         let product = sliders.first { $0.accessibilityIdentifier == "priority-product" }!
-        product.value = 4.6
+        product.value = 44.6
         product.sendActions(for: .valueChanged)
-        XCTAssertEqual(product.value, 5)
+        XCTAssertEqual(product.value, 45, accuracy: 0.001)
         product.accessibilityDecrement()
-        XCTAssertEqual(product.value, 4)
+        XCTAssertEqual(product.value, 40, accuracy: 0.001)
         product.accessibilityIncrement()
-        XCTAssertEqual(product.value, 5)
+        XCTAssertEqual(product.value, 45, accuracy: 0.001)
+        XCTAssertEqual(views.compactMap { $0 as? UILabel }.first { $0.accessibilityIdentifier == "coffeePreferencesTotal" }?.text, "Total: 100%")
+        let plus = views.compactMap { $0 as? UIButton }.first { $0.accessibilityIdentifier == "increase-product" }!
+        plus.sendActions(for: .touchUpInside)
+        XCTAssertEqual(product.value, 50, accuracy: 0.001)
+        views.compactMap { $0 as? UIButton }.first { $0.accessibilityIdentifier == "decrease-product" }!.sendActions(for: .touchUpInside)
+        XCTAssertEqual(product.value, 45, accuracy: 0.001)
         let save = views.compactMap { $0 as? UIButton }.first { $0.accessibilityIdentifier == "saveCoffeePreferences" }!
         XCTAssertTrue(save.isEnabled)
         if let window = page.view.window {
@@ -35,8 +41,9 @@ final class CoffeePreferencesViewTests: XCTestCase {
         }
         save.sendActions(for: .touchUpInside)
         try await Task.sleep(for: .milliseconds(400))
-        XCTAssertEqual(service.record?.importance["product"], 5)
+        XCTAssertEqual(service.record?.percentages["product"], 45)
         XCTAssertEqual(service.saves, 1)
+        XCTAssertEqual(service.record?.percentages.values.reduce(0, +), 100)
         XCTAssertFalse(nav.topViewController is CoffeePreferencesViewController)
     }
 
@@ -47,12 +54,12 @@ final class CoffeePreferencesViewTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         let views = descendants(page.view)
         let product = views.compactMap { $0 as? UISlider }.first { $0.accessibilityIdentifier == "priority-product" }!
-        product.value = 5
+        product.value = 45
         product.sendActions(for: .valueChanged)
         let save = views.compactMap { $0 as? UIButton }.first { $0.accessibilityIdentifier == "saveCoffeePreferences" }!
         save.sendActions(for: .touchUpInside)
         try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(product.value, 5)
+        XCTAssertEqual(product.value, 45, accuracy: 0.001)
         XCTAssertTrue(save.isEnabled)
         XCTAssertTrue(views.compactMap { $0 as? UILabel }.contains { $0.text?.contains("Couldn't save") == true })
     }
