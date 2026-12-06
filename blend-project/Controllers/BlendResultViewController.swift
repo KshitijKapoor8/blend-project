@@ -56,7 +56,16 @@ final class BlendResultViewController: UIViewController {
             style: .subheadline)
         let heading = label("BEST SPOTS FOR YOU TWO", style: .headline)
         heading.accessibilityTraits = .header
-        var items: [UIView] = [back, title, diagram, basis, heading]
+        let about = UIButton(type: .system)
+        about.setImage(UIImage(systemName: "info.circle"), for: .normal)
+        about.tintColor = .blendEspresso
+        about.accessibilityLabel = "How Blend works"
+        about.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        about.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        about.addTarget(self, action: #selector(showAbout), for: .touchUpInside)
+        let backRow = UIStackView(arrangedSubviews: [back, UIView(), about])
+        let priorities = label("You: \(blend.yourCustomPriorities ? "custom" : "default") priorities · \(friend.name): \(blend.friendCustomPriorities ? "custom" : "default") priorities", style: .caption1)
+        var items: [UIView] = [backRow, title, diagram, basis, priorities, heading]
         if blend.spots.isEmpty {
             items.append(label("Not enough saved ratings yet. Shared cafés appear first; estimates need at least three rated cafés per person. Refresh Profile and Feed, then try again.",
                                style: .body))
@@ -64,7 +73,7 @@ final class BlendResultViewController: UIViewController {
         for (index, spot) in blend.spots.prefix(10).enumerated() {
             let name = label("\(index + 1). \(spot.shopName)", style: .headline)
             let scores = label(
-                String(format: "Together %.1f / 5\nYou %.1f%@ · %@ %.1f%@",
+                String(format: "Together %.1f / 5\nYour fit %.1f%@ · %@’s fit %.1f%@",
                        spot.jointScore, spot.yourScore, spot.yourScoreEstimated ? " (estimated)" : "",
                        friend.name, spot.friendScore, spot.friendScoreEstimated ? " (estimated)" : ""), style: .subheadline)
             func miles(_ value: Double?) -> String {
@@ -99,7 +108,7 @@ final class BlendResultViewController: UIViewController {
         let stack = UIStackView(arrangedSubviews: items)
         stack.axis = .vertical
         stack.spacing = 12
-        stack.setCustomSpacing(8, after: back)
+        stack.setCustomSpacing(8, after: backRow)
         stack.setCustomSpacing(16, after: title)
         stack.setCustomSpacing(8, after: diagram)
         stack.setCustomSpacing(24, after: basis)
@@ -131,6 +140,10 @@ final class BlendResultViewController: UIViewController {
         label.numberOfLines = 0
         label.textColor = style == .footnote ? .blendMuted : .blendInk
         return label
+    }
+
+    @objc private func showAbout() {
+        showMessage("How Blend works", "Your survey states which categories matter to you. Fit scores weight your café ratings or labeled estimates using those priorities. Both people count equally. Taste match compares shared reviews; it is not a scientific compatibility measure. A limited history can bias the results.")
     }
 
     @objc private func shareBlend(_ sender: UIButton) {

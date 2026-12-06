@@ -236,6 +236,23 @@ service cloud.firestore {
       allow delete: if signedIn() && request.auth.uid == uid;
     }
 
+    // Stated Blend priorities are private to the owner and accepted friends, never public.
+    match /coffeePreferences/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || acceptedFriend(uid));
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['importance', 'updatedAt'])
+        && request.resource.data.importance.keys().hasAll(['product', 'vibe', 'service', 'seating', 'location'])
+        && request.resource.data.importance.keys().hasOnly(['product', 'vibe', 'service', 'seating', 'location'])
+        && validPriority(request.resource.data.importance['product'])
+        && validPriority(request.resource.data.importance['vibe'])
+        && validPriority(request.resource.data.importance['service'])
+        && validPriority(request.resource.data.importance['seating'])
+        && validPriority(request.resource.data.importance['location'])
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+    function validPriority(value) { return value is int && value >= 1 && value <= 5; }
+
     // Nearby profiles are explicit opt-in and contain no address or area-name field.
     match /nearbyProfiles/{uid} {
       allow get: if signedIn();

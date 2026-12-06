@@ -4,6 +4,7 @@ import UIKit
 final class BlendViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
     private let service: FriendBlendProviding
     private let currentUserID: () -> String?
+    private let preferencesPrompt = UIStackView()
     private let table = UITableView(frame: .zero, style: .plain)
     private let status = UILabel()
     private let blendButton = UIButton(type: .system)
@@ -66,12 +67,33 @@ final class BlendViewController: UIViewController, UITableViewDataSource, UITabl
             (self?.tabBarController as? MainTabBarController)?.openFriends()
         }, for: .touchUpInside)
         let note = UILabel()
-        note.text = "Uses ratings saved on this device. Refresh Profile and Feed first to include recent reviews."
+        note.text = "Uses saved ratings. Connect once to load both people’s coffee priorities."
         note.font = .preferredFont(forTextStyle: .footnote)
         note.adjustsFontForContentSizeCategory = true
         note.numberOfLines = 0
         note.textColor = .blendMuted
-        let stack = UIStackView(arrangedSubviews: [header, status, table, blendButton, openFriends, note])
+        let personalize = UIButton(type: .system)
+        personalize.setTitle("Set preferences", for: .normal)
+        personalize.tintColor = .blendEspresso
+        personalize.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        personalize.accessibilityIdentifier = "personalizeBlend"
+        personalize.addAction(UIAction { [weak self] _ in
+            self?.navigationController?.pushViewController(CoffeePreferencesViewController(), animated: true)
+        }, for: .touchUpInside)
+        let notNow = UIButton(type: .system)
+        notNow.setTitle("Not now", for: .normal)
+        notNow.tintColor = .blendMuted
+        notNow.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        notNow.addAction(UIAction { [weak self] _ in
+            guard let self, let uid = self.currentUserID() else { return }
+            UserDefaults.standard.set(true, forKey: "coffeePreferencesPromptSeen-\(uid)")
+            self.preferencesPrompt.isHidden = true
+        }, for: .touchUpInside)
+        preferencesPrompt.addArrangedSubview(personalize)
+        preferencesPrompt.addArrangedSubview(notNow)
+        preferencesPrompt.distribution = .fillEqually
+        preferencesPrompt.spacing = 8
+        let stack = UIStackView(arrangedSubviews: [header, preferencesPrompt, status, table, blendButton, openFriends, note])
         stack.axis = .vertical
         stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -88,6 +110,9 @@ final class BlendViewController: UIViewController, UITableViewDataSource, UITabl
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         let uid = currentUserID()
+        preferencesPrompt.isHidden = uid.map {
+            UserDefaults.standard.bool(forKey: "coffeePreferencesPromptSeen-\($0)") || UserDefaults.standard.bool(forKey: "coffeePreferencesSaved-\($0)")
+        } ?? true
         if user != uid { friends = []; selected = nil; user = uid }
         request = UUID()
         let id = request
@@ -139,11 +164,12 @@ final class BlendViewController: UIViewController, UITableViewDataSource, UITabl
                 let blend = try await self.service.blend(with: friend, for: uid)
                 guard self.request == id, self.currentUserID() == uid else { return }
                 UserDefaults.standard.set(Date(), forKey: "lastBlend-\(uid)-\(friend.id)")
+                UserDefaults.standard.set(true, forKey: "coffeePreferencesPromptSeen-\(uid)")
                 self.navigationController?.pushViewController(
                     BlendResultViewController(friend: friend, blend: blend), animated: true)
             } catch {
                 guard self.request == id else { return }
-                self.status.text = "Couldn't create this Blend. Refresh your friends and ratings, then try again."
+                self.status.text = "Couldn't create this Blend. Connect to load both people's priorities and refresh your friends and ratings, then try again."
             }
             self.busy = false
             self.updateSelection()

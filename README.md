@@ -197,10 +197,13 @@ The **Blend** tab sits between Feed and Friends, keeping the existing palette
 and Venn artwork. Choose an accepted friend, then tap **Blend with …**.
 The app reads accepted-friend links and both rating histories from local cache
 only. Refresh Friends, Profile, and Feed through their existing flows to populate
-the cache. No new database read or server function is used to calculate a Blend.
+the cache. The two small coffee-preference records use Firestore's default source
+(refresh online, existing cache offline). No server function is used. These preference reads
+and survey saves count toward ordinary Firestore usage; there is no new paid API/service.
 
-- Per-person café scores call `BlendScore.weightedAverage`: product 40%, vibe 25%,
-  service 15%, seating 10%, location 10%, renormalized for missing or blank zero-star categories.
+- Per-person fit scores call `BlendScore.weightedAverage` with that person's survey weights.
+  Without a saved survey, defaults are product 40%, vibe 25%, service 15%, seating 10%,
+  location 10%. Missing/blank categories are excluded and remaining weights are renormalized.
 - The two-person score weights each person's score equally.
 - Taste match is the average agreement at shared cafés:
   `100 × (1 − weighted absolute category difference / 5)`. No cosine similarity.
@@ -228,7 +231,7 @@ another teammate's PR.
 ### Checks
 
 ```sh
-xcrun swiftc blend-project/Models/BlendScore.swift blend-project/Models/FriendBlend.swift \
+xcrun swiftc blend-project/Models/BlendScore.swift blend-project/Models/CoffeePreferences.swift blend-project/Models/FriendBlend.swift \
   blend-project/Models/FeedComment.swift Tests/FriendBlendTests.swift -o /tmp/friend-blend-tests
 /tmp/friend-blend-tests
 ```
@@ -304,3 +307,41 @@ to the original tab and navigation position. Ranks has no friend-management butt
 screen in its stack; it remains focused on Friends/Nearby rankings and member profiles.
 Pending friend-request badges are displayed on Feed. No database/rules changes are needed
 for this navigation update.
+
+
+## Personalized coffee preferences
+
+The first Blend visit offers optional **Set preferences / Not now** actions. Skipping or
+successfully making a first Blend hides the prompt, and account creation has no added step.
+**Profile → Settings → Coffee preferences** is the permanent edit/reset entry point.
+The five sliders ask category importance from 1 to 5, not satisfaction stars for another café.
+Saved values are normalized by their sum; Use default priorities deletes the custom record.
+The neutral unsaved slider positions are a proposed mix, and the editor explicitly states
+that defaults remain active until Save. Loading failures prevent accidental replacement of
+existing answers; failed saves preserve the form for retry.
+
+`coffeePreferences/{uid}` contains only five integer importance values and a server timestamp.
+Owners can edit/reset, accepted friends can read an individual record for Blend, and others
+(including pending friends) cannot read. Collection listing is denied. Publish the included
+rules before rolling out this client. The service loads both preference records when creating
+a Blend, refreshing online and using existing cache offline. A missing record uses defaults;
+a failed/malformed read is not silently treated as a completed survey. Review documents,
+review score calculations, and community averages are unchanged.
+
+Each fit is the weighted average of that person's observed categories, or a clearly labeled
+history-based estimate when they have not rated the café. Pair score is the equal average of
+the two fits. The taste-match label remains as requested; its percentage compares category
+ratings at shared cafés with the mean of both normalized priority vectors. Identical café
+ratings can therefore give 100% taste match while different priorities give different fit
+scores. The optional info button explains this distinction without restoring bottom footnotes.
+
+These are stated importance preferences plus limited observed experiences, not a validated
+measure of complete taste or guaranteed future enjoyment. Visited cafés are a selected sample,
+and historical mean adjustments are estimates. For example, with only coffee 5/5 and vibe
+2/5 rated, importance 4:1 gives fit 4.4 while importance 1:4 gives fit 2.6; together is 3.5.
+
+Checks: the pure FriendBlend suite covers normalization, differing personal fits, ranking
+changes, estimated fits, default review scoring, symmetry, missing categories, and distances.
+`Tests/CoffeePreferencesViewTests.swift` covers first-use skip, editor/save/reset/failure,
+Settings wiring, and the unchanged taste-match label. `firebase/preferences.rules.test.mjs`
+covers validation, ownership, accepted-friend privacy, revoked access, and reset behavior.
