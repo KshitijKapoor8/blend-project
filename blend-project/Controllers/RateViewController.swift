@@ -18,6 +18,8 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
     var shopId = ""
     var shopName = ""
     var shopCoordinate: CLLocationCoordinate2D?
+    /// Opened from "I'm back": the revisit switch starts on.
+    var startsAsRevisit = false
 
     // Firestore keys for each category, indexed by tag.
     private let categoryKeys = BlendScore.categoryKeys
@@ -27,6 +29,9 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
     private var selectedPhoto: UIImage?
     private var loadedRatingUserID: String?
     private var isLoadingRating = false
+    /// Shown only once an earlier rating of this shop has loaded.
+    private let revisitRow = UIStackView()
+    private let revisitSwitch = UISwitch()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -36,8 +41,43 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
             ratingView.onChange = { [weak self] _ in self?.updateScore() }
         }
         updateScore()
+        addRevisitRow()
         setRatingFieldsEnabled(false)
         loadExistingRating()
+    }
+
+    /// "Mark as a revisit" switch, placed above the comment field.
+    private func addRevisitRow() {
+        let title = UILabel()
+        title.text = "Mark as a revisit"
+        title.font = .systemFont(ofSize: 16, weight: .semibold)
+        title.textColor = .blendInk
+        let detail = UILabel()
+        detail.text = "Adds a visit and shares that you're back with friends in their Feed. Leave off to just edit your rating."
+        detail.font = .preferredFont(forTextStyle: .footnote)
+        detail.adjustsFontForContentSizeCategory = true
+        detail.textColor = .blendMuted
+        detail.numberOfLines = 0
+        let text = UIStackView(arrangedSubviews: [title, detail])
+        text.axis = .vertical
+        text.spacing = 2
+        revisitSwitch.onTintColor = .blendEspresso
+        revisitSwitch.accessibilityLabel = "Mark as a revisit"
+        revisitSwitch.accessibilityHint = "Adds a visit and posts it to friends' Feed"
+        revisitRow.addArrangedSubview(text)
+        revisitRow.addArrangedSubview(revisitSwitch)
+        revisitRow.alignment = .center
+        revisitRow.spacing = 12
+        revisitRow.isHidden = true
+
+        // The comment field sits in its own section of the screen's main stack.
+        if let section = commentTextView.superview as? UIStackView,
+           let main = section.superview as? UIStackView,
+           let index = main.arrangedSubviews.firstIndex(of: section) {
+            main.insertArrangedSubview(revisitRow, at: index)
+        } else if let section = commentTextView.superview as? UIStackView {
+            section.insertArrangedSubview(revisitRow, at: 0)
+        }
     }
 
     private func loadExistingRating() {
@@ -74,6 +114,14 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
                 ratingView.rating = categories[key] ?? 0
             }
             self.commentTextView.text = data?["comment"] as? String ?? ""
+            // Revisiting only makes sense once you've rated the shop before.
+            self.revisitRow.isHidden = data == nil
+            self.revisitSwitch.isOn = data != nil && self.startsAsRevisit
+            if data == nil {
+                self.titleLabel.text = "Rate \(self.shopName)"
+            } else {
+                self.titleLabel.text = self.startsAsRevisit ? "Back at \(self.shopName)" : "Rate \(self.shopName) again"
+            }
             self.updateScore()
             self.loadedRatingUserID = uid
             self.setRatingFieldsEnabled(true)
@@ -85,6 +133,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
             ratingView.isUserInteractionEnabled = enabled
         }
         commentTextView.isEditable = enabled
+        revisitSwitch.isEnabled = enabled
     }
 
     private var blendScore: Double {
@@ -227,11 +276,18 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
             if let error = error { return completion(error) }
 
             let batch = self.db.batch()
-            if snapshot?.exists == true {
+            let existing = snapshot?.exists == true ? snapshot?.data() ?? [:] : nil
+            // A first rating or a revisit is posted to the Feed and counted; a plain edit is neither.
+            if let counts = RatingActivity.counts(existing: existing, isRevisit: self.revisitSwitch.isOn) {
+                data[VisitCount.field] = counts.visits
+                data[RatingActivity.ratingCountField] = counts.ratings
+                data[RatingActivity.activityField] = counts.activity
+                data[RatingActivity.postedAtField] = FieldValue.serverTimestamp()
+            }
+            if existing != nil {
                 batch.setData(data, forDocument: ratingRef, merge: true)
             } else {
                 // First rating of this shop counts as a new shop visited.
-                data[VisitCount.field] = 1
                 data["createdAt"] = FieldValue.serverTimestamp()
                 batch.setData(data, forDocument: ratingRef)
                 batch.setData(["shopsVisitedCount": FieldValue.increment(Int64(1))], forDocument: userRef, merge: true)

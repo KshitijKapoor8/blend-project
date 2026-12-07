@@ -136,7 +136,9 @@ final class ProfileRatingCell: UICollectionViewCell {
         let shop = rating["shopName"] as? String ?? "Unknown shop"
         name.text = shop
         score.text = String(format: "★ %.1f", BlendScore.savedRatingScore(rating) ?? 0)
-        date.text = updatedAt?.formatted(date: .abbreviated, time: .omitted)
+        let visits = VisitCount.current(rating)
+        date.text = ([visits > 1 ? "\(visits) visits" : nil, updatedAt?.formatted(date: .abbreviated, time: .omitted)]
+            .compactMap { $0 }).joined(separator: " · ")
         let written = (rating["comment"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         comment.text = "“\(written)”"
         comment.isHidden = written.isEmpty

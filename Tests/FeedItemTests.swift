@@ -32,6 +32,23 @@ struct FeedItemTests {
         assert(feed.first { $0.rating.id == "first" }?.kind == .newSpot(number: 1), "Shops numbered oldest first")
         assert(feed.first { $0.rating.id == "second" }?.kind == .newSpot(number: 2))
         assert(FeedItem.build(from: ratings, authors: authors, limit: 2).count == 2)
+
+        // Marked revisits and first ratings: posting time orders the Feed, edits don't.
+        var edited = rating("edited", by: "p", created: 50_000, updated: 30)
+        edited.isRevisit = false
+        edited.postedAt = now.addingTimeInterval(-50_000)
+        var marked = rating("marked", by: "k", created: 80_000, updated: 20)
+        marked.isRevisit = true
+        marked.visitCount = 3
+        marked.postedAt = now.addingTimeInterval(-20)
+        var revisitReview = rating("backReview", by: "k", created: 70_000, updated: 10, comment: "Still great")
+        revisitReview.isRevisit = true
+        let explicit = FeedItem.build(from: [edited, marked, revisitReview], authors: authors)
+        assert(explicit.map(\.rating.id) == ["backReview", "marked", "edited"], "Edited first rating keeps its place")
+        assert(explicit.first { $0.rating.id == "edited" }?.kind == .newSpot(number: 1), "Editing isn't a revisit")
+        assert(explicit.first { $0.rating.id == "marked" }?.kind == .revisit)
+        let back = explicit.first { $0.rating.id == "backReview" }
+        assert(back?.kind == .review && back?.isRevisit == true, "Revisit with a comment is a full card that says it's a revisit")
         assert(FeedItem.build(from: ratings, authors: [:]).isEmpty)
 
         let mixed = FeedItem.build(from: ratings, authors: authors, user: "p")

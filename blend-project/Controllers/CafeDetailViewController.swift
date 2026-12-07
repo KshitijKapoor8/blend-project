@@ -14,6 +14,10 @@ final class CafeDetailViewController: UIViewController {
     private var totalsLoaded = false
     private var ownUncounted = ShopSummary()
     private let rateButton = UIButton(type: .system)
+    /// Shown once you've rated the café: rate it again as a revisit, which posts "is back at" to friends' Feed.
+    private let imBackButton = UIButton(type: .system)
+    /// The filled "Rate this café" look, restored if your rating is deleted.
+    private var rateButtonStyle = UIButton.Configuration.filled()
     private let personalCard = RatingSummaryCard(title: "Your rating", collapsible: true)
     private lazy var friendsButton = secondaryButton("View your friends’ ratings", symbol: "person.2", action: #selector(friendsTapped))
     private let everyoneCard = RatingSummaryCard(title: "Overall Blend rating")
@@ -91,8 +95,18 @@ final class CafeDetailViewController: UIViewController {
         rateConfig.baseForegroundColor = .white
         rateConfig.cornerStyle = .large
         rateButton.configuration = rateConfig
+        rateButtonStyle = rateConfig
         rateButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
         rateButton.addTarget(self, action: #selector(rateTapped), for: .touchUpInside)
+
+        var backConfig = rateConfig
+        backConfig.title = "I'm back"
+        backConfig.image = UIImage(systemName: "arrow.triangle.2.circlepath")
+        imBackButton.configuration = backConfig
+        imBackButton.accessibilityHint = "Rates this café again as a revisit and shares it with friends"
+        imBackButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
+        imBackButton.addTarget(self, action: #selector(imBackTapped), for: .touchUpInside)
+        imBackButton.isHidden = true
 
         let moreDetails = secondaryButton("More place details", symbol: "info.circle",
                                           action: #selector(placeDetailsTapped))
@@ -114,7 +128,10 @@ final class CafeDetailViewController: UIViewController {
         let visit = UIStackView(arrangedSubviews: [sectionHeading("Plan your visit"), preview] + actions)
         visit.axis = .vertical
         visit.spacing = 10
-        let stack = UIStackView(arrangedSubviews: [back, photoStrip, identity, title, details, personalCard, rateRow,
+        let rateSection = UIStackView(arrangedSubviews: [imBackButton, rateRow])
+        rateSection.axis = .vertical
+        rateSection.spacing = 10
+        let stack = UIStackView(arrangedSubviews: [back, photoStrip, identity, title, details, personalCard, rateSection,
                                                   everyoneCard, friendsButton, card(visit, background: .blendCard)])
         stack.axis = .vertical
         stack.spacing = 20
@@ -153,7 +170,7 @@ final class CafeDetailViewController: UIViewController {
         loadOwnRating() // Refreshes after returning from the Rate screen.
     }
 
-    private func secondaryButton(_ title: String, symbol: String, action: Selector) -> UIButton {
+    private static func secondaryStyle(_ title: String, symbol: String) -> UIButton.Configuration {
         var config = UIButton.Configuration.tinted()
         config.title = title
         config.image = UIImage(systemName: symbol)
@@ -161,7 +178,11 @@ final class CafeDetailViewController: UIViewController {
         config.baseBackgroundColor = .blendLatte
         config.baseForegroundColor = .blendEspresso
         config.cornerStyle = .large
-        let button = UIButton(configuration: config)
+        return config
+    }
+
+    private func secondaryButton(_ title: String, symbol: String, action: Selector) -> UIButton {
+        let button = UIButton(configuration: Self.secondaryStyle(title, symbol: symbol))
         button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         button.addTarget(self, action: action, for: .touchUpInside)
         return button
@@ -224,7 +245,10 @@ final class CafeDetailViewController: UIViewController {
         let hasRating = score != nil
         personalCard.isHidden = !hasRating
         visitButton.isHidden = !hasRating
-        rateButton.configuration?.title = hasRating ? "Rate again" : "Rate this café"
+        imBackButton.isHidden = !hasRating
+        // Once rated, I'm back is the main action and this button just edits your rating.
+        rateButton.configuration = hasRating ? Self.secondaryStyle("Edit rating", symbol: "pencil") : rateButtonStyle
+        rateButton.accessibilityHint = hasRating ? "Changes your rating without posting a revisit" : nil
         let date = (data?["updatedAt"] as? Timestamp)?.dateValue() ?? .distantPast
         ownPhoto = CafePhoto(urlString: data?["photoURL"] as? String, date: date, isOwn: true)
         showPhotos()
@@ -329,7 +353,11 @@ final class CafeDetailViewController: UIViewController {
         present(details, animated: true)
     }
 
-    @objc private func rateTapped() {
+    @objc private func rateTapped() { openRate(asRevisit: false) }
+
+    @objc private func imBackTapped() { openRate(asRevisit: true) }
+
+    private func openRate(asRevisit: Bool) {
         guard Auth.auth().currentUser != nil else {
             showMessage("Sign in to rate", "Log in to rate coffee shops.")
             return
@@ -339,6 +367,7 @@ final class CafeDetailViewController: UIViewController {
         rate.shopId = Self.shopId(for: cafe.mapItem)
         rate.shopName = shopName
         rate.shopCoordinate = cafe.mapItem.location.coordinate
+        rate.startsAsRevisit = asRevisit
         totalsNeedReload = true
         navigationController?.pushViewController(rate, animated: true)
     }
