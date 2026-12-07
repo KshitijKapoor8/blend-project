@@ -8,9 +8,30 @@ final class CafeSearchService {
         searches = []
     }
 
-    /// Cafes anywhere whose name matches, such as "Stumptown" or "Blue Bottle New York".
-    func cafes(named name: String, origin: CLLocationCoordinate2D?) async throws -> [NearbyCafe] {
+    /// One search box for both: cafés whose name matches the text, then cafés near it as a place.
+    /// "Blue Bottle" finds the chain; "Austin, TX" or "78701" finds cafés there.
+    func cafes(matching text: String, origin: CLLocationCoordinate2D?) async throws -> [NearbyCafe] {
         cancel()
+        async let named = namedCafes(text, origin: origin)
+        async let nearby = cafesNear(text, origin: origin)
+        var found: [NearbyCafe] = []
+        var failures: [Error] = []
+        do { found += try await named } catch { failures.append(error) }
+        // A plain name like "Blue Bottle" can also match some street; only add cafés near it as a
+        // place when the name found nothing or the text reads like an address ("Austin, TX", "78701").
+        let looksLikePlace = text.contains(",") || text.contains(where: \.isNumber)
+        do {
+            let near = try await nearby
+            if found.isEmpty || looksLikePlace { found += near }
+        } catch { failures.append(error) }
+        try Task.checkCancellation()
+        if found.isEmpty, let failure = failures.first { throw failure }
+        var seen = Set<String>()
+        return found.filter { seen.insert(CafeIdentity.shopID(for: $0.mapItem)).inserted }
+    }
+
+    /// Cafes anywhere whose name matches, such as "Stumptown" or "Blue Bottle New York".
+    private func namedCafes(_ name: String, origin: CLLocationCoordinate2D?) async throws -> [NearbyCafe] {
         // The second wording finds cafes when the text is also a place name, like "Denver".
         let tasks = [name, name + " coffee"].map { text in
             Task { try await self.items(matching: text, origin: origin) }
@@ -26,10 +47,9 @@ final class CafeSearchService {
     }
 
     /// Cafes closest to an address, city, or ZIP code anywhere.
-    func cafes(nearAddress address: String, origin: CLLocationCoordinate2D?) async throws
+    private func cafesNear(_ address: String, origin: CLLocationCoordinate2D?) async throws
         -> [NearbyCafe]
     {
-        cancel()
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = address
         request.resultTypes = .address

@@ -30,12 +30,13 @@ struct CafeResultFilterTests {
                                address: MKAddress(fullAddress: "211 San Antonio St, Austin, TX", shortAddress: nil))
         street.name = "Walk-Up"
         let addressed = NearbyCafe(mapItem: street, distanceMeters: 400)
-        func found(_ query: String, _ field: CafeSearchField) -> Int {
-            CafeResultFilter.apply(cafes + [addressed], query: query, visit: .all, ratedShopIDs: [], field: field).count
+        func found(_ query: String) -> Int {
+            CafeResultFilter.apply(cafes + [addressed], query: query, visit: .all, ratedShopIDs: []).count
         }
-        precondition(found("san antonio", .address) == 1)
-        precondition(found("san antonio", .name) == 0)
-        precondition(found("Coffee", .address) == 0)
+        precondition(found("san antonio") == 1)
+        precondition(found("walk-up") == 1)
+        precondition(found("Coffee") == 2)
+        precondition(found("nowhere") == 0)
         print("Cafe filter checks passed.")
     }
 }

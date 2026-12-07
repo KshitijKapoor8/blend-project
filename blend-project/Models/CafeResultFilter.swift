@@ -37,17 +37,15 @@ enum CafeIdentity {
     }
 }
 
-enum CafeSearchField: Int {
-    case name, address
-}
-
 enum CafeResultFilter {
     static func apply(_ cafes: [NearbyCafe], query: String, visit: CafeVisitFilter,
-                      ratedShopIDs: Set<String>, field: CafeSearchField = .name) -> [NearbyCafe] {
+                      ratedShopIDs: Set<String>) -> [NearbyCafe] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return cafes.filter { cafe in
-            let searched = field == .name ? cafe.mapItem.name : cafe.mapItem.address?.fullAddress
-            guard text.isEmpty || (searched ?? "").localizedCaseInsensitiveContains(text) else { return false }
+            // One search box matches either the café's name or its address.
+            let searched = [cafe.mapItem.name, cafe.mapItem.address?.fullAddress]
+            guard text.isEmpty || searched.contains(where: { ($0 ?? "").localizedCaseInsensitiveContains(text) })
+            else { return false }
             let rated = ratedShopIDs.contains(CafeIdentity.shopID(for: cafe.mapItem))
             switch visit {
             case .all: return true

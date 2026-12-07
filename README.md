@@ -164,13 +164,14 @@ The rating filter offers **All cafés**, **Rated**, and **Not saved**. It uses o
 the signed-in user's ratings already cached on this device; "Not saved" does not
 mean the person has never visited or rated that café elsewhere. Filtering starts
 no additional Firebase server reads. Returning from a rating page refreshes the
-cached classification. The text search (**Name** or **Address**) combines with the rating filter, and the
+cached classification. The search box matches a café's name or address and combines with the rating filter, and the
 list and map use the same results. The count shows filtered versus returned
 cafés loaded so far within the selected radius. **Clear filters** clears the name/rating filters
 and keeps the current location and radius.
 
-Typing filters nearby cafés. Press Search (or **Search everywhere**) to look in any city or state. **Address** finds
-cafés closest to a street address, city, or ZIP code. Apple Maps limits results per request, so cafés load
+Typing filters nearby cafés. Press Search (or the arrow beside the search box) to look in any city or state: the
+same text finds cafés by name and, when it reads like a place (a street address, "City, ST", or ZIP code), the cafés
+closest to it. **List** and **Map** switch between views of the same results. Apple Maps limits results per request, so cafés load
 a page at a time, working outward: swipe near the bottom of the list, or tap **Load more cafés**. A page usually makes
 up to 12 requests (14 for the first, or 26 if nothing is found yet). Typing only checks cafés already loaded, and
 very crowded areas can still miss some.

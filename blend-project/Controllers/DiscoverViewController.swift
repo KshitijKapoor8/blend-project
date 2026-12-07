@@ -36,7 +36,6 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
     private let db = Firestore.firestore()
     private var profileRadiusMiles: Double?
 
-    private let fieldPicker = UISegmentedControl(items: ["Name", "Address"])
     private let everywhereButton = UIButton(type: .system)
     /// Results of a search beyond the chosen radius. Nil while showing nearby cafés.
     private var everywhere: [NearbyCafe]?
@@ -45,9 +44,6 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
     private var isSearchingEverywhere = false
     private var everywhereFailed = false
 
-    private var field: CafeSearchField {
-        CafeSearchField(rawValue: fieldPicker.selectedSegmentIndex) ?? .name
-    }
     private var query: String {
         (searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -56,7 +52,7 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         // Results from everywhere already match the text.
         CafeResultFilter.apply(
             everywhere ?? cafes, query: everywhere == nil ? query : "", visit: visitFilter,
-            ratedShopIDs: ratedShopIDs, field: field)
+            ratedShopIDs: ratedShopIDs)
     }
 
     override func viewDidLoad() {
@@ -80,7 +76,7 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         header.spacing = 8
-        searchBar.placeholder = "Search coffee shops"
+        searchBar.placeholder = "Café name, address, or city"
         searchBar.searchBarStyle = .minimal
         searchBar.delegate = self
         searchBar.accessibilityIdentifier = "coffeeShopSearch"
@@ -95,10 +91,6 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         retryButton.tintColor = .blendEspresso
         retryButton.addTarget(self, action: #selector(loadCafes), for: .touchUpInside)
         retryButton.isHidden = true
-        fieldPicker.selectedSegmentIndex = 0
-        fieldPicker.accessibilityLabel = "Search by"
-        fieldPicker.accessibilityIdentifier = "cafeSearchField"
-        fieldPicker.addTarget(self, action: #selector(fieldChanged), for: .valueChanged)
         var searchStyle = UIButton.Configuration.filled()
         searchStyle.image = UIImage(systemName: "arrow.right")
         searchStyle.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
@@ -138,10 +130,9 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         clearFiltersButton.setContentHuggingPriority(.required, for: .horizontal)
         clearFiltersButton.addTarget(self, action: #selector(clearFilters), for: .touchUpInside)
         clearFiltersButton.isEnabled = false
-        let filterRow = UIStackView(arrangedSubviews: [resultMode, visitFilterButton])
-        filterRow.spacing = 10
-        filterRow.distribution = .fillEqually
-        let countRow = UIStackView(arrangedSubviews: [statusLabel, clearFiltersButton])
+        visitFilterButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        visitFilterButton.setContentHuggingPriority(.required, for: .horizontal)
+        let countRow = UIStackView(arrangedSubviews: [statusLabel, clearFiltersButton, visitFilterButton])
         countRow.spacing = 8
         countRow.alignment = .center
         // Map actions float over the map instead of taking two full rows above it.
@@ -204,13 +195,12 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
                 child.trailingAnchor.constraint(equalTo: results.trailingAnchor),
             ])
         }
-        let searchOptions = UIStackView(arrangedSubviews: [fieldPicker, everywhereButton])
-        searchOptions.spacing = 8
-        searchOptions.alignment = .center
-        fieldPicker.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        // The arrow sits in the search row; List / Map takes the full row beneath it.
+        let searchRow = UIStackView(arrangedSubviews: [searchBar, everywhereButton])
+        searchRow.spacing = 4
+        searchRow.alignment = .center
         let stack = UIStackView(arrangedSubviews: [
-            header, searchBar, searchOptions, filterRow, filterNote,
-            countRow, retryButton, results,
+            header, searchRow, resultMode, countRow, filterNote, retryButton, results,
         ])
         stack.axis = .vertical
         stack.spacing = 8
@@ -367,11 +357,6 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         if everywhere != nil { map.frame(visibleCafes) } else { map.recenter(animated: false) }
     }
 
-    @objc private func fieldChanged() {
-        leaveEverywhere()
-        updateResults()
-    }
-
     /// Looks past the chosen radius, in any city or state.
     @objc private func searchEverywhere() {
         let text = query
@@ -380,17 +365,10 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         leaveEverywhere()
         isSearchingEverywhere = true
         updateResults()
-        let field = field
         let origin = area?.coordinate
         everywhereTask = Task { [weak self] in
             guard let self else { return }
-            var results: [NearbyCafe]?
-            do {
-                results =
-                    field == .name
-                    ? try await self.everywhereService.cafes(named: text, origin: origin)
-                    : try await self.everywhereService.cafes(nearAddress: text, origin: origin)
-            } catch {}
+            let results = try? await self.everywhereService.cafes(matching: text, origin: origin)
             guard !Task.isCancelled else { return }
             self.isSearchingEverywhere = false
             self.everywhere = results
@@ -519,8 +497,7 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         let count = visibleCafes.count
         let hasFilters = !query.isEmpty || visitFilter != .all
         everywhereButton.isHidden = query.isEmpty || everywhere != nil || isSearchingEverywhere
-        everywhereButton.accessibilityLabel = field == .name
-            ? "Search everywhere for “\(query)”" : "Find cafés near “\(query)”"
+        everywhereButton.accessibilityLabel = "Search everywhere for “\(query)”"
         clearFiltersButton.isHidden = !hasFilters
         clearFiltersButton.isEnabled = hasFilters
         retryButton.isHidden = searchError == nil || everywhere != nil
@@ -531,9 +508,7 @@ final class DiscoverViewController: UIViewController, UITableViewDataSource, UIT
         } else if let everywhere {
             if everywhere.isEmpty {
                 statusLabel.text =
-                    field == .name
-                    ? "No cafés found with that name."
-                    : "No cafés found there. Try a full address, city and state, or ZIP code."
+                    "No cafés found. Try a café name, full address, city and state, or ZIP code."
             } else {
                 statusLabel.text =
                     "\(count) of \(everywhere.count) cafés"
