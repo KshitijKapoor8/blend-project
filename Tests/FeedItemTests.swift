@@ -20,17 +20,14 @@ struct FeedItemTests {
             rating("second", by: "p", created: 5_000),
             rating("review", by: "k", created: 7_200, comment: "Good beans"),
             rating("photo", by: "k", created: 100, photo: "https://example.com/a.jpg"),
-            rating("revisit", by: "k", created: 90_000, updated: 60),
+            rating("olderEdited", by: "k", created: 90_000, updated: 60),
             rating("stranger", by: "x", created: 10)
         ]
         let feed = FeedItem.build(from: ratings, authors: authors)
 
-        assert(feed.map(\.rating.id) == ["revisit", "photo", "second", "review", "first"], "Newest first; skip non-friends")
-        assert(feed.first { $0.rating.id == "review" }?.kind == .review, "Comment makes a full card")
-        assert(feed.first { $0.rating.id == "photo" }?.kind == .review, "Photo makes a full card")
-        assert(feed.first { $0.rating.id == "revisit" }?.kind == .revisit, "Rated again later")
-        assert(feed.first { $0.rating.id == "first" }?.kind == .newSpot(number: 1), "Shops numbered oldest first")
-        assert(feed.first { $0.rating.id == "second" }?.kind == .newSpot(number: 2))
+        assert(feed.map(\.rating.id) == ["olderEdited", "photo", "second", "review", "first"], "Newest first; skip non-friends")
+        assert(feed.allSatisfy { $0.kind == .review }, "Every rating is a full card, with or without a comment or photo")
+        assert(feed.first { $0.rating.id == "olderEdited" }?.rating.isRevisit == false, "An older edited rating is a rating, not a revisit")
         assert(FeedItem.build(from: ratings, authors: authors, limit: 2).count == 2)
 
         // Marked revisits and first ratings: posting time orders the Feed, edits don't.
@@ -45,17 +42,10 @@ struct FeedItemTests {
         revisitReview.isRevisit = true
         let explicit = FeedItem.build(from: [edited, marked, revisitReview], authors: authors)
         assert(explicit.map(\.rating.id) == ["backReview", "marked", "edited"], "Edited first rating keeps its place")
-        assert(explicit.first { $0.rating.id == "edited" }?.kind == .newSpot(number: 1), "Editing isn't a revisit")
+        assert(explicit.first { $0.rating.id == "edited" }?.kind == .review, "An edit is a full rating card")
         assert(explicit.first { $0.rating.id == "marked" }?.kind == .revisit)
-        let back = explicit.first { $0.rating.id == "backReview" }
-        assert(back?.kind == .review && back?.isRevisit == true, "Revisit with a comment is a full card that says it's a revisit")
-        // Editing a legacy review freezes its old posting time and activity first.
-        let legacy = rating("legacy-edit", by: "p", created: 90_000, comment: "Original note")
-        var legacyEdit = rating("legacy-edit", by: "p", created: 90_000, updated: 5, comment: "Fixed a typo")
-        legacyEdit.postedAt = legacy.updatedAt
-        legacyEdit.isRevisit = RatingActivity.preservedActivity([:], createdAt: legacy.createdAt, updatedAt: legacy.updatedAt) == "revisit"
-        let preserved = FeedItem.build(from: [legacyEdit], authors: authors)[0]
-        assert(preserved.date == legacy.updatedAt && !preserved.isRevisit, "Legacy edits keep the old post in place without announcing a revisit")
+        assert(explicit.first { $0.rating.id == "backReview" }?.kind == .revisit,
+               "A revisit is always a small card, even with a comment")
         assert(FeedItem.build(from: ratings, authors: [:]).isEmpty)
 
         let mixed = FeedItem.build(from: ratings, authors: authors, user: "p")

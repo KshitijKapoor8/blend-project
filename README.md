@@ -26,7 +26,7 @@ We did not have any significant deviations for beta
 
 ## Beta: Feed
 
-- **Feed:** The Feed tab lists your own and your accepted friends' ratings, newest first. A rating with a comment or photo is a full card with the overall score, the three highest category scores, and the comment. Other ratings are one line: "tried a new spot" for a first rating (numbered by how many shops that friend has rated) or "is back at" for a shop they rated again. The button in the top right opens Friends. Pull to refresh.
+- **Feed:** The Feed tab lists your own and your accepted friends' ratings, newest first. A rating (a first rating or an edit) is always a full "rated" card with the overall score, the three highest category scores, and any photo and comment. A revisit is always one line, "is back at", with the visit number and score, even if it has a comment or photo. The button in the top right opens Friends. Pull to refresh.
 - **Likes:** Tap the heart on a review or activity card to like or unlike it. Each rating stores a `likedBy` list of user IDs, and the count is the number of unique IDs. Friends can add or remove only their own ID, and liking doesn't move the post in the feed.
 - **Unique usernames:** Sign-up now claims `usernames/{lowercased username}` together with the profile, because the rules don't allow searching other people's profiles. Usernames are 1–30 letters, numbers, or underscores. Accounts created earlier register their username the next time they log in.
 
@@ -106,10 +106,12 @@ xcrun swiftc blend-project/Models/BlendScore.swift Tests/BlendScoreTests.swift -
   The count is `visitCount` on your rating, so deleting the rating resets it. **Log visit** adds a visit quietly, without posting to the Feed.
 - **I'm back** opens the Rate screen with **Mark as a revisit** already on; **Edit rating** opens it with the switch off. On: the visit count and your Ratings count go up by one, and
   friends see "is back at" in their Feed. Off: it's an edit. Your scores change, but the Feed post keeps its place and
-  no visit is added. Older reviews keep their previous feed date and activity on their first edit, too.
+  no visit is added, and the post becomes a full rating card. Older ratings keep their previous feed date on their first edit, too.
   Saves read and update the rating and community totals in a transaction, so concurrent quiet visits/revisits retry without losing counts.
-  The rating stores `activity` ("new" or "revisit"), `postedAt` (the Feed sorts by it), and
-  `ratingCount`. Ratings saved before this count as one rating, and the Feed falls back to the old "rated again later" check for them.
+  The rating stores `activity` ("new", "revisit" or "edit"), `postedAt` (the Feed sorts by it), and
+  `ratingCount`. Ratings saved before this count as one rating and show as rating cards.
+- **A first visit is always a rating:** the Rate screen needs at least one star, and the Firestore rules refuse
+  a new rating without one. **Log visit** and **I'm back** only appear once you've rated the café.
 - **Profile** counts **Shops** (one per rating) and **Ratings** (first ratings plus revisits) from your ratings, and
   lists **Shops you've visited** with each shop's visit count.
 

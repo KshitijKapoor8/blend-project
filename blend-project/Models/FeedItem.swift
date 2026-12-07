@@ -12,8 +12,8 @@ struct FeedRating {
     var likedBy: [String]
     let createdAt: Date
     let updatedAt: Date
-    /// True for a revisit, false for a first rating, nil for ratings saved before revisits were marked.
-    var isRevisit: Bool? = nil
+    /// The last thing done was a revisit. First ratings, edits and older ratings are false.
+    var isRevisit = false
     var visitCount: Int = 1
     /// When it was last posted to the Feed (first rating or revisit). Edits don't change it.
     var postedAt: Date? = nil
@@ -31,11 +31,9 @@ struct FeedRating {
 /// One entry in the feed.
 struct FeedItem {
     enum Kind: Equatable {
-        /// Rating with a comment or photo: shown as a full card.
+        /// A rating (first rating or edit): always a full card, "rated".
         case review
-        /// First rating of a shop with nothing else to show: "tried a new spot".
-        case newSpot(number: Int)
-        /// A shop the friend marked as a revisit when rating it again: "is back at".
+        /// A revisit: always a compact "is back at" card, even with a comment or photo.
         case revisit
     }
 
@@ -50,10 +48,6 @@ struct FeedItem {
     /// Feed order and age: when it was posted, so editing a rating doesn't move it to the top.
     var date: Date { rating.postedAt ?? rating.updatedAt }
 
-    /// A revisit, or (for older ratings) one that was rated again later.
-    var isRevisit: Bool {
-        rating.isRevisit ?? (rating.updatedAt.timeIntervalSince(rating.createdAt) > 60)
-    }
 
     static let categoryOrder = ["product", "vibe", "service", "seating", "location"]
 
@@ -73,24 +67,10 @@ struct FeedItem {
 
     /// Builds the feed from friends' ratings, newest first.
     static func build(from ratings: [FeedRating], authors: [String: FriendProfile], user: String? = nil, limit: Int = 50) -> [FeedItem] {
-        var shopNumbers: [String: Int] = [:]
-        for (_, own) in Dictionary(grouping: ratings, by: \.userId) {
-            for (index, rating) in own.sorted(by: { $0.createdAt < $1.createdAt }).enumerated() {
-                shopNumbers[rating.id] = index + 1
-            }
-        }
-
-        return ratings.compactMap { rating -> FeedItem? in
+        ratings.compactMap { rating -> FeedItem? in
             guard let author = authors[rating.userId] else { return nil }
-            var item = FeedItem(rating: rating, author: author, kind: .review, isOwn: rating.userId == user)
-            if !rating.comment.isEmpty || rating.photoURL != nil {
-                item.kind = .review
-            } else if item.isRevisit {
-                item.kind = .revisit
-            } else {
-                item.kind = .newSpot(number: shopNumbers[rating.id] ?? 1)
-            }
-            return item
+            return FeedItem(rating: rating, author: author, kind: rating.isRevisit ? .revisit : .review,
+                            isOwn: rating.userId == user)
         }
         .sorted { $0.date > $1.date }
         .prefix(limit)

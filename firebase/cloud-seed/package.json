@@ -1,0 +1,10 @@
+{
+  "name": "blend-cloud-seed",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "seed": "node seed.mjs",
+    "cleanup": "node cleanup.mjs"
+  },
+  "dependencies": { "firebase": "12.6.0" }
+}

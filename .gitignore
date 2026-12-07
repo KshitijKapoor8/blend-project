@@ -11,3 +11,7 @@ buildServer.json
 # Local Firebase emulator logs
 firebase-debug.log*
 firestore-debug.log*
+
+# Fake-community seeder: installed packages and the seeded accounts' password
+firebase/cloud-seed/node_modules/
+firebase/cloud-seed/accounts.local.json

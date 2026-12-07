@@ -136,13 +136,15 @@ final class FeedReviewCell: FeedCardCell {
         like.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         like.addAction(UIAction { [weak self] _ in self?.onLike?() }, for: .touchUpInside)
         var replyStyle = likeStyle
+        replyStyle.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 0)
         replyStyle.image = UIImage(systemName: "bubble.left")
         replyStyle.title = "Comment"
         replies.configuration = replyStyle
         replies.accessibilityLabel = "Read or write comments"
         replies.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         replies.addAction(UIAction { [weak self] _ in self?.onComment?() }, for: .touchUpInside)
-        let engagement = UIStackView(arrangedSubviews: [like, replies, UIView()])
+        // Like on the left, Comment on the right.
+        let engagement = UIStackView(arrangedSubviews: [like, UIView(), replies])
         engagement.spacing = 12
 
         let stack = UIStackView(arrangedSubviews: [header, photo, chipRow, comment, engagement])
@@ -165,8 +167,7 @@ final class FeedReviewCell: FeedCardCell {
     func configure(with item: FeedItem, viewer: String?, likePending: Bool = false) {
         let rating = item.rating
         avatar.text = item.author.initials
-        let verb = item.isRevisit ? (item.isOwn ? " are back at " : " is back at ") : " rated "
-        headline.attributedText = Self.headline(item.displayName, verb, rating.shopName)
+        headline.attributedText = Self.headline(item.displayName, " rated ", rating.shopName)
         age.text = FeedItem.shortAge(item.date)
 
         chips.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -220,7 +221,7 @@ final class FeedReviewCell: FeedCardCell {
     }
 }
 
-/// Compact card: "tried a new spot" or "is back at".
+/// Compact card for a revisit: "is back at".
 final class FeedActivityCell: FeedCardCell {
     static let identifier = "FeedActivity"
 
@@ -252,12 +253,15 @@ final class FeedActivityCell: FeedCardCell {
             button.configuration = config
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         }
+        // Same edges as the full card: heart flush left, Comment flush right.
+        like.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 8)
+        reply.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 0)
         reply.configuration?.image = UIImage(systemName: "bubble.left")
         reply.configuration?.title = "Comment"
         reply.accessibilityLabel = "Read or write comments"
         like.addAction(UIAction { [weak self] _ in self?.onLike?() }, for: .touchUpInside)
         reply.addAction(UIAction { [weak self] _ in self?.onComment?() }, for: .touchUpInside)
-        let engagement = UIStackView(arrangedSubviews: [like, reply, UIView()])
+        let engagement = UIStackView(arrangedSubviews: [like, UIView(), reply])
         engagement.spacing = 12
         let stack = UIStackView(arrangedSubviews: [row, engagement])
         stack.axis = .vertical
@@ -285,15 +289,9 @@ final class FeedActivityCell: FeedCardCell {
         like.accessibilityTraits = liked ? [.button, .selected] : .button
         let age = FeedItem.shortAge(item.date)
         avatar.text = item.author.initials
-        switch item.kind {
-        case .newSpot(let number):
-            headline.attributedText = Self.headline(item.displayName, " tried a new spot: ", rating.shopName)
-            detail.text = "Shop #\(number) · \(age)"
-        case .revisit, .review:
-            headline.attributedText = Self.headline(item.displayName, item.isOwn ? " are back at " : " is back at ", rating.shopName)
-            let visit = rating.visitCount > 1 ? "Visit #\(rating.visitCount) · " : ""
-            detail.text = "\(visit)Rated \(String(format: "%.1f", rating.score)) · \(age)"
-        }
+        headline.attributedText = Self.headline(item.displayName, item.isOwn ? " are back at " : " is back at ", rating.shopName)
+        let visit = rating.visitCount > 1 ? "Visit #\(rating.visitCount) · " : ""
+        detail.text = "\(visit)Rated \(String(format: "%.1f", rating.score)) · \(age)"
     }
 }
 

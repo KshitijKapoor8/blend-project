@@ -67,6 +67,15 @@ service cloud.firestore {
         && (get(path).data.userId == request.auth.uid || acceptedFriend(get(path).data.userId));
     }
 
+    function starred(ratings, category) {
+      return ratings.get(category, 0) is int && ratings.get(category, 0) > 0;
+    }
+
+    function hasAStar(ratings) {
+      return ratings is map && (starred(ratings, 'product') || starred(ratings, 'vibe')
+        || starred(ratings, 'service') || starred(ratings, 'seating') || starred(ratings, 'location'));
+    }
+
     match /ratings/{ratingId} {
       // Owner can read. The id check covers reading a rating that doesn't exist yet.
       allow get: if signedIn() && ownsRating(ratingId);
@@ -93,9 +102,11 @@ service cloud.firestore {
         (resource.data.userId == request.auth.uid || acceptedFriend(resource.data.userId));
 
       // Create your own rating at "<your uid>_<shopId>"; a counted rating must add itself to the shop's totals.
+      // A first visit is always a rating: it needs at least one category starred.
       allow create: if signedIn() && request.resource.data.userId == request.auth.uid
         && request.resource.data.shopId is string
         && ratingId == request.auth.uid + '_' + request.resource.data.shopId
+        && hasAStar(request.resource.data.get('ratings', {}))
         && (!inSummary(request.resource.data) || shopTotalsWritten(request.resource.data.shopId));
     }
 
