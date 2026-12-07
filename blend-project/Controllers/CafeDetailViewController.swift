@@ -14,14 +14,13 @@ final class CafeDetailViewController: UIViewController {
     private var totalsLoaded = false
     private var ownUncounted = ShopSummary()
     private let rateButton = UIButton(type: .system)
-    /// Shown once you've rated the café: rate it again as a revisit, which posts "is back at" to friends' Feed.
-    private let imBackButton = UIButton(type: .system)
     /// The filled "Rate this café" look, restored if your rating is deleted.
     private var rateButtonStyle = UIButton.Configuration.filled()
     private let personalCard = RatingSummaryCard(title: "Your rating", collapsible: true)
     private lazy var friendsButton = secondaryButton("View your friends’ ratings", symbol: "person.2", action: #selector(friendsTapped))
     private let everyoneCard = RatingSummaryCard(title: "Overall Blend rating")
     private var totalsNeedReload = true
+    /// Shown once you've rated the café: adds a visit and posts "is back at" with the visit number to friends' Feed.
     private lazy var visitButton = secondaryButton("Log visit", symbol: "plus.circle", action: #selector(logVisitTapped))
 
     init(cafe: NearbyCafe) {
@@ -99,15 +98,6 @@ final class CafeDetailViewController: UIViewController {
         rateButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
         rateButton.addTarget(self, action: #selector(rateTapped), for: .touchUpInside)
 
-        var backConfig = rateConfig
-        backConfig.title = "I'm back"
-        backConfig.image = UIImage(systemName: "arrow.triangle.2.circlepath")
-        imBackButton.configuration = backConfig
-        imBackButton.accessibilityHint = "Rates this café again as a revisit and shares it with friends"
-        imBackButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
-        imBackButton.addTarget(self, action: #selector(imBackTapped), for: .touchUpInside)
-        imBackButton.isHidden = true
-
         let moreDetails = secondaryButton("More place details", symbol: "info.circle",
                                           action: #selector(placeDetailsTapped))
         let directions = secondaryButton("Walking directions", symbol: "figure.walk", action: #selector(directionsTapped))
@@ -124,14 +114,12 @@ final class CafeDetailViewController: UIViewController {
         rateRow.spacing = 10
         rateRow.distribution = .fillEqually
         visitButton.isHidden = true
+        visitButton.accessibilityHint = "Adds a visit and shares it with friends"
         // Keep logistics below the café's personal notes.
         let visit = UIStackView(arrangedSubviews: [sectionHeading("Plan your visit"), preview] + actions)
         visit.axis = .vertical
         visit.spacing = 10
-        let rateSection = UIStackView(arrangedSubviews: [imBackButton, rateRow])
-        rateSection.axis = .vertical
-        rateSection.spacing = 10
-        let stack = UIStackView(arrangedSubviews: [back, photoStrip, identity, title, details, personalCard, rateSection,
+        let stack = UIStackView(arrangedSubviews: [back, photoStrip, identity, title, details, personalCard, rateRow,
                                                   everyoneCard, friendsButton, card(visit, background: .blendCard)])
         stack.axis = .vertical
         stack.spacing = 20
@@ -245,10 +233,9 @@ final class CafeDetailViewController: UIViewController {
         let hasRating = score != nil
         personalCard.isHidden = !hasRating
         visitButton.isHidden = !hasRating
-        imBackButton.isHidden = !hasRating
-        // Once rated, I'm back is the main action and this button just edits your rating.
+        // Once rated, this button edits your rating; Log visit sits beside it. A visit needs a rating first.
         rateButton.configuration = hasRating ? Self.secondaryStyle("Edit rating", symbol: "pencil") : rateButtonStyle
-        rateButton.accessibilityHint = hasRating ? "Changes your rating without posting a revisit" : nil
+        rateButton.accessibilityHint = hasRating ? "Changes your rating without posting it again" : nil
         let date = (data?["updatedAt"] as? Timestamp)?.dateValue() ?? .distantPast
         ownPhoto = CafePhoto(urlString: data?["photoURL"] as? String, date: date, isOwn: true)
         showPhotos()
@@ -318,29 +305,20 @@ final class CafeDetailViewController: UIViewController {
     }
 
     @objc private func logVisitTapped() {
-        guard let uid = Auth.auth().currentUser?.uid else { return }
+        guard let uid = Auth.auth().currentUser?.uid, !personalCard.isHidden else { return }
         visitButton.isEnabled = false
-        let reference = ratingReference(uid)
         Task { [weak self] in
             guard let self else { return }
             do {
-                // updatedAt stays the same, so logging a visit doesn't repost the rating to friends' feeds.
-                let count = try await self.db.runTransaction { transaction, errorPointer in
-                    do {
-                        let data = try transaction.getDocument(reference).data() ?? [:]
-                        let next = VisitCount.current(data) + 1
-                        transaction.updateData([VisitCount.field: next], forDocument: reference)
-                        return next
-                    } catch {
-                        errorPointer?.pointee = error as NSError
-                        return nil
-                    }
-                }
-                if let count = count as? Int, Auth.auth().currentUser?.uid == uid {
+                let count = try await VisitLogService.log(ratingID: "\(uid)_\(Self.shopId(for: self.cafe.mapItem))")
+                if Auth.auth().currentUser?.uid == uid {
                     self.personalCard.detail.text = VisitCount.text(count)
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    self.showToast("✓ Visit logged! \(VisitCount.text(count)).")
+                    self.showToast("✓ \(VisitCount.ordinal(count)) logged and shared with friends.")
                 }
+            } catch VisitLogService.Failure.notRated {
+                self.showMessage("Rate it first", "Rate this café before logging a visit.")
+                self.loadOwnRating()
             } catch {
                 self.showMessage("Couldn't log your visit", "Check your connection and try again.")
             }
@@ -353,11 +331,7 @@ final class CafeDetailViewController: UIViewController {
         present(details, animated: true)
     }
 
-    @objc private func rateTapped() { openRate(asRevisit: false) }
-
-    @objc private func imBackTapped() { openRate(asRevisit: true) }
-
-    private func openRate(asRevisit: Bool) {
+    @objc private func rateTapped() {
         guard Auth.auth().currentUser != nil else {
             showMessage("Sign in to rate", "Log in to rate coffee shops.")
             return
@@ -367,7 +341,6 @@ final class CafeDetailViewController: UIViewController {
         rate.shopId = Self.shopId(for: cafe.mapItem)
         rate.shopName = shopName
         rate.shopCoordinate = cafe.mapItem.location.coordinate
-        rate.startsAsRevisit = asRevisit
         totalsNeedReload = true
         navigationController?.pushViewController(rate, animated: true)
     }

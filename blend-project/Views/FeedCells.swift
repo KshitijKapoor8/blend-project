@@ -221,10 +221,11 @@ final class FeedReviewCell: FeedCardCell {
     }
 }
 
-/// Compact card for a revisit: "is back at".
+/// Compact card for a revisit: "is back at", with a small box saying which visit it was.
 final class FeedActivityCell: FeedCardCell {
     static let identifier = "FeedActivity"
 
+    private let visitBadge = PaddedLabel()
     private let detail = UILabel()
     private let like = UIButton(type: .system)
     private let reply = UIButton(type: .system)
@@ -240,9 +241,19 @@ final class FeedActivityCell: FeedCardCell {
         detail.textColor = .blendMuted
         detail.numberOfLines = 0
 
-        let text = UIStackView(arrangedSubviews: [headline, detail])
+        visitBadge.horizontalPadding = 8
+        visitBadge.verticalPadding = 4
+        visitBadge.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 12, weight: .semibold))
+        visitBadge.adjustsFontForContentSizeCategory = true
+        visitBadge.textColor = .blendEspresso
+        visitBadge.backgroundColor = .blendHighlight
+        visitBadge.cornerRadius = 6
+        visitBadge.clipsToBounds = true
+        let badgeRow = UIStackView(arrangedSubviews: [visitBadge, UIView()])
+
+        let text = UIStackView(arrangedSubviews: [headline, badgeRow, detail])
         text.axis = .vertical
-        text.spacing = 2
+        text.spacing = 4
         let row = UIStackView(arrangedSubviews: [avatar, text])
         row.spacing = 12
         row.alignment = .center
@@ -290,8 +301,8 @@ final class FeedActivityCell: FeedCardCell {
         let age = FeedItem.shortAge(item.date)
         avatar.text = item.author.initials
         headline.attributedText = Self.headline(item.displayName, item.isOwn ? " are back at " : " is back at ", rating.shopName)
-        let visit = rating.visitCount > 1 ? "Visit #\(rating.visitCount) · " : ""
-        detail.text = "\(visit)Rated \(String(format: "%.1f", rating.score)) · \(age)"
+        visitBadge.text = VisitCount.ordinal(rating.visitCount)
+        detail.text = "Rated \(String(format: "%.1f", rating.score)) · \(age)"
     }
 }
 

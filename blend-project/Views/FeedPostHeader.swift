@@ -65,7 +65,7 @@ final class FeedPostHeader: UIView {
         // Every category, not just the top three the feed card shows. Blank categories read "—".
         ratings.showStars(rating.categories.filter { $0.value > 0 })
         ratings.overall.text = String(format: "★ %.1f / 5 overall", rating.score)
-        ratings.detail.text = rating.visitCount > 1 ? "Visit #\(rating.visitCount)" : nil
+        ratings.detail.text = rating.visitCount > 1 ? VisitCount.ordinal(rating.visitCount) : nil
         ratings.detail.isHidden = rating.visitCount <= 1
         ratings.isHidden = false
 

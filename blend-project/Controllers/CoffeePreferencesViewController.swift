@@ -15,9 +15,13 @@ final class CoffeePreferencesViewController: UIViewController {
     private var mix = CoffeePreferences.initial
     private let totalLabel = UILabel()
     private var stepButtons: [UIButton] = []
+    /// Shown right after sign-up or login when no preferences are saved yet.
+    private let isOnboarding: Bool
 
-    init(service: CoffeePreferenceProviding? = nil, currentUserID: @escaping () -> String? = { Auth.auth().currentUser?.uid }) {
+    init(service: CoffeePreferenceProviding? = nil, onboarding: Bool = false,
+         currentUserID: @escaping () -> String? = { Auth.auth().currentUser?.uid }) {
         self.service = service ?? CoffeePreferenceService()
+        self.isOnboarding = onboarding
         self.currentUserID = currentUserID
         super.init(nibName: nil, bundle: nil)
     }
@@ -33,9 +37,12 @@ final class CoffeePreferencesViewController: UIViewController {
         back.contentHorizontalAlignment = .leading
         back.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         back.addTarget(self, action: #selector(backTapped(_:)), for: .touchUpInside)
-        let heading = label("Coffee preferences", .largeTitle)
+        back.isHidden = isOnboarding
+        let heading = label(isOnboarding ? "What matters most in a café?" : "Coffee preferences", .largeTitle)
         heading.accessibilityTraits = .header
-        let explanation = label("Adjust in 5% steps. The other categories rebalance to keep the total at 100%. Each category keeps at least 5%.", .body)
+        let explanation = label(isOnboarding
+            ? "Tell us what you care about and Discover will pick cafés for your taste. Adjust in 5% steps; the total stays at 100%."
+            : "Adjust in 5% steps. The other categories rebalance to keep the total at 100%. Each category keeps at least 5%.", .body)
         totalLabel.font = .preferredFont(forTextStyle: .headline)
         totalLabel.textColor = .blendEspresso
         totalLabel.accessibilityIdentifier = "coffeePreferencesTotal"
@@ -82,7 +89,7 @@ final class CoffeePreferencesViewController: UIViewController {
         items.append(status)
         configure(saveButton, title: "Save preferences", action: #selector(savePreferences), primary: true)
         configure(defaultsButton, title: "Use default priorities", action: #selector(useDefaults))
-        configure(skipButton, title: "Not now", action: #selector(skip))
+        configure(skipButton, title: isOnboarding ? "Skip for now" : "Not now", action: #selector(skip))
         saveButton.accessibilityIdentifier = "saveCoffeePreferences"
         defaultsButton.accessibilityIdentifier = "defaultCoffeePreferences"
         items += [saveButton, defaultsButton, skipButton]
@@ -165,7 +172,7 @@ final class CoffeePreferencesViewController: UIViewController {
             do {
                 try await self.service.save(preferences, user: user)
                 guard self.currentUserID() == user else { self.status.text = "Your account changed. Reopen this page."; return }
-                self.navigationController?.popViewController(animated: true)
+                self.close()
             } catch {
                 self.setBusy(false)
                 self.status.text = "Couldn't save. Your choices are still here; check your connection and try again."
@@ -173,9 +180,18 @@ final class CoffeePreferencesViewController: UIViewController {
         }
     }
     @objc private func skip() {
-        guard let user = currentUserID() else { navigationController?.popViewController(animated: true); return }
+        guard let user = currentUserID() else { close(); return }
         UserDefaults.standard.set(true, forKey: "coffeePreferencesPromptSeen-\(user)")
-        navigationController?.popViewController(animated: true)
+        close()
+    }
+
+    /// Pushed from Settings or Blend: go back. Presented as the first-run survey: dismiss.
+    private func close() {
+        if navigationController?.viewControllers.first === self, presentingViewController != nil {
+            dismiss(animated: true)
+        } else {
+            navigationController?.popViewController(animated: true)
+        }
     }
     private func setBusy(_ value: Bool) {
         busy = value

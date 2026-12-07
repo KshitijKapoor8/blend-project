@@ -164,7 +164,10 @@ class ProfileViewController: UIViewController {
         let section = UIStackView(arrangedSubviews: [title, noRatingsLabel, ratingsView])
         section.axis = .vertical
         section.spacing = 10
-        contentStack.insertArrangedSubview(section, at: max(contentStack.arrangedSubviews.count - 1, 0))
+        // "Your taste" comes first, then the shops you've visited.
+        let index = contentStack.arrangedSubviews.firstIndex(of: tasteSummary).map { $0 + 1 }
+            ?? contentStack.arrangedSubviews.count
+        contentStack.insertArrangedSubview(section, at: index)
     }
 
     private func loadRatings() {
@@ -282,6 +285,8 @@ extension ProfileViewController: UICollectionViewDataSource, UICollectionViewDel
         let rating = document.data()
         cell.show(rating, updatedAt: (rating["updatedAt"] as? Timestamp)?.dateValue(), onOpen: { [weak self] in
             self?.openRating(document)
+        }, onEdit: { [weak self] in
+            self?.editSavedRating(rating)
         }, onDelete: { [weak self] in
             self?.confirmDelete(document, shopName: rating["shopName"] as? String ?? "Unknown shop")
         })

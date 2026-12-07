@@ -14,6 +14,12 @@ struct RatingActivityTests {
         let legacy = RatingActivity.counts(existing: [:], isRevisit: true)
         assert(legacy?.visits == 2 && legacy?.ratings == 2, "Older ratings count as one visit and one rating")
 
+        assert(RatingActivity.loggedVisit(existing: nil) == nil, "Can't log a visit to an unrated shop")
+        assert(RatingActivity.loggedVisit(existing: ["visitCount": 2]) == nil, "A visit needs a rating to add to")
+        let logged = RatingActivity.loggedVisit(existing: ["ratings": ["product": 4], "visitCount": 2, "ratingCount": 2])
+        assert(logged?.visits == 3 && logged?.activity == "revisit", "Logging a visit adds one and posts it as a revisit")
+        assert(RatingActivity.loggedVisit(existing: ["ratings": ["vibe": 5]])?.visits == 2, "Older ratings were visit 1")
+
         assert(RatingActivity.isRevisit(["activity": "revisit"]))
         assert(!RatingActivity.isRevisit(["activity": "new"]))
         assert(!RatingActivity.isRevisit(["activity": "edit"]), "An edit is a rating")

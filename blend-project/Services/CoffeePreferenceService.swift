@@ -38,5 +38,11 @@ final class CoffeePreferenceService: CoffeePreferenceProviding {
         guard Auth.auth().currentUser?.uid == user else { return }
         UserDefaults.standard.set(preferences != nil, forKey: "coffeePreferencesSaved-\(user)")
         UserDefaults.standard.set(true, forKey: "coffeePreferencesPromptSeen-\(user)")
+        NotificationCenter.default.post(name: .coffeePreferencesChanged, object: nil)
     }
+}
+
+extension Notification.Name {
+    /// Posted after the signed-in user saves or resets their coffee preferences.
+    static let coffeePreferencesChanged = Notification.Name("coffeePreferencesChanged")
 }
