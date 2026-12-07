@@ -5,3 +5,6 @@ accounts.json
 verification.json
 
 __pycache__/
+
+# Local administrator seed receipts and backups
+live-artifacts/

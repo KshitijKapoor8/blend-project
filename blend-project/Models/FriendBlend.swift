@@ -29,6 +29,9 @@ struct FriendBlend {
     var yourCustomPriorities = false
     var friendCustomPriorities = false
 
+    /// The viewer sees shared cafés and cafés rated only by their friend.
+    var recommendationsForYou: [BlendSpot] { spots.filter { !$0.friendScoreEstimated } }
+
     static func build(yours: [BlendCafeRating], friends: [BlendCafeRating],
                       yourLocation: BlendCoordinate? = nil, friendLocation: BlendCoordinate? = nil,
                       yourWeights: [String: Double] = BlendScore.defaultWeights,
@@ -85,15 +88,20 @@ struct FriendBlend {
         }
         let yourMeans = means(you)
         let friendMeans = means(friend)
-        // A lightweight, transparent estimate: adjust the observed café scores by
+        // With sufficient history, adjust the observed café scores by
         // the difference in each person's usual category ratings. Never use cosine.
         func estimate(_ observed: BlendCafeRating, target: [String: Double],
                       source: [String: Double], weights: [String: Double]) -> Double? {
             var adjusted: [String: Double] = [:]
             for category in BlendScore.categoryKeys {
-                if let score = observed.categories[category], let targetMean = target[category],
-                   let sourceMean = source[category] {
-                    adjusted[category] = min(5, max(0, score + targetMean - sourceMean))
+                if let score = observed.categories[category] {
+                    let adjustment: Double
+                    if let targetMean = target[category], let sourceMean = source[category] {
+                        adjustment = targetMean - sourceMean
+                    } else {
+                        adjustment = 0
+                    }
+                    adjusted[category] = min(5, max(0, score + adjustment))
                 }
             }
             return BlendScore.weightedAverage(ratings: adjusted, weights: weights)
@@ -107,12 +115,19 @@ struct FriendBlend {
             let friendActual = b.flatMap { BlendScore.weightedAverage(ratings: $0.categories, weights: otherWeights) }
             var ownScore = ownActual
             var otherScore = friendActual
-            // Do not manufacture estimates from an empty or one-café history.
-            if ownScore == nil, you.count >= 3, friend.count >= 3, let b {
-                ownScore = estimate(b, target: yourMeans, source: friendMeans, weights: ownWeights)
+            // A new visitor can still get a category-based fit using their stated priorities.
+            // History calibration is optional; an estimate never becomes an actual review.
+            if ownScore == nil, let b {
+                ownScore = you.count >= 3 && friend.count >= 3
+                    ? estimate(b, target: yourMeans, source: friendMeans, weights: ownWeights)
+                    : nil
+                ownScore = ownScore ?? BlendScore.weightedAverage(ratings: b.categories, weights: ownWeights)
             }
-            if otherScore == nil, you.count >= 3, friend.count >= 3, let a {
-                otherScore = estimate(a, target: friendMeans, source: yourMeans, weights: otherWeights)
+            if otherScore == nil, let a {
+                otherScore = you.count >= 3 && friend.count >= 3
+                    ? estimate(a, target: friendMeans, source: yourMeans, weights: otherWeights)
+                    : nil
+                otherScore = otherScore ?? BlendScore.weightedAverage(ratings: a.categories, weights: otherWeights)
             }
             guard let ownScore, let otherScore else { continue }
             let coordinate = a?.coordinate ?? b?.coordinate
