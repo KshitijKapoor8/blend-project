@@ -31,8 +31,28 @@ final class FeedService {
         ratings += try await ownRatings
         let own = (try? await ownProfile)?.data() ?? [:]
         authors[user] = FriendProfile(id: user, name: own["name"] as? String ?? "You",
-                                      username: own["username"] as? String ?? "")
-        return FeedItem.build(from: ratings, authors: authors, user: user)
+                                      username: own["username"] as? String ?? "",
+                                      photoURL: FriendProfile.validatedPhotoURL(own["photoURL"] as? String))
+        var items = FeedItem.build(from: ratings, authors: authors, user: user)
+        // Shared profiles contain only bio/photo; never read a friend's private /users record.
+        // Fetch each visible author once, regardless of how many posts they have.
+        let visibleFriends = Set(items.filter { !$0.isOwn }.map { $0.author.id })
+        let photos = await withTaskGroup(of: (String, URL?).self, returning: [String: URL].self) { group in
+            for id in visibleFriends {
+                group.addTask { [friends] in
+                    let details = try? await friends.sharedProfile(of: id)
+                    let url = FriendProfile.validatedPhotoURL(details?.photoURL?.absoluteString)
+                    return (id, url)
+                }
+            }
+            var result: [String: URL] = [:]
+            for await (id, url) in group { result[id] = url }
+            return result
+        }
+        for index in items.indices where !items[index].isOwn {
+            items[index].author.photoURL = photos[items[index].author.id]
+        }
+        return items
     }
 
     /// Adds or removes the user from a friend's rating likes. Doesn't change updatedAt, so the post keeps its place.

@@ -1,6 +1,6 @@
 import UIKit
 
-/// Downloads rating photos once and keeps them in memory.
+/// Shares an in-memory image cache across rating photos and profile avatars.
 final class FeedImageLoader {
     static let shared = FeedImageLoader()
     private let cache = NSCache<NSURL, UIImage>()
@@ -19,6 +19,10 @@ class FeedCardCell: UITableViewCell {
     let card = UIView()
     let avatar = AvatarLabel()
     let headline = UILabel()
+    private let avatarPhoto = UIImageView()
+    private var avatarTask: Task<Void, Never>?
+    private var avatarRequest = UUID()
+    var avatarImageLoader: @MainActor (URL) async -> UIImage? = { await FeedImageLoader.shared.image(for: $0) }
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -45,12 +49,53 @@ class FeedCardCell: UITableViewCell {
         avatar.widthAnchor.constraint(equalToConstant: 44).isActive = true
         avatar.heightAnchor.constraint(equalTo: avatar.widthAnchor).isActive = true
 
+        avatarPhoto.contentMode = .scaleAspectFill
+        avatarPhoto.isHidden = true
+        avatarPhoto.isAccessibilityElement = false
+        avatarPhoto.accessibilityIdentifier = "feedProfilePhoto"
+        avatarPhoto.translatesAutoresizingMaskIntoConstraints = false
+        avatar.addSubview(avatarPhoto)
+        NSLayoutConstraint.activate([
+            avatarPhoto.leadingAnchor.constraint(equalTo: avatar.leadingAnchor),
+            avatarPhoto.trailingAnchor.constraint(equalTo: avatar.trailingAnchor),
+            avatarPhoto.topAnchor.constraint(equalTo: avatar.topAnchor),
+            avatarPhoto.bottomAnchor.constraint(equalTo: avatar.bottomAnchor)
+        ])
+
         headline.numberOfLines = 0
         headline.adjustsFontForContentSizeCategory = true
         headline.textColor = .blendInk
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        resetAvatar()
+        avatar.text = nil
+    }
+
+    private func resetAvatar() {
+        avatarRequest = UUID()
+        avatarTask?.cancel()
+        avatarTask = nil
+        avatarPhoto.image = nil
+        avatarPhoto.isHidden = true
+    }
+
+    func configureAvatar(_ profile: FriendProfile) {
+        resetAvatar()
+        avatar.text = profile.initials
+        guard let url = profile.photoURL else { return }
+        let request = avatarRequest
+        let load = avatarImageLoader
+        avatarTask = Task { [weak self] in
+            let image = await load(url)
+            guard !Task.isCancelled, let self, self.avatarRequest == request else { return }
+            self.avatarPhoto.image = image
+            self.avatarPhoto.isHidden = image == nil
+        }
+    }
 
     /// Pins a view inside the card with 16pt padding.
     func fill(with content: UIView) {
@@ -164,7 +209,7 @@ final class FeedReviewCell: FeedCardCell {
 
     func configure(with item: FeedItem, viewer: String?, likePending: Bool = false) {
         let rating = item.rating
-        avatar.text = item.author.initials
+        configureAvatar(item.author)
         let verb = item.isRevisit ? (item.isOwn ? " are back at " : " is back at ") : " rated "
         headline.attributedText = Self.headline(item.displayName, verb, rating.shopName)
         age.text = FeedItem.shortAge(item.date)
@@ -284,7 +329,7 @@ final class FeedActivityCell: FeedCardCell {
         like.accessibilityValue = "\(rating.likeCount) likes"
         like.accessibilityTraits = liked ? [.button, .selected] : .button
         let age = FeedItem.shortAge(item.date)
-        avatar.text = item.author.initials
+        configureAvatar(item.author)
         switch item.kind {
         case .newSpot(let number):
             headline.attributedText = Self.headline(item.displayName, " tried a new spot: ", rating.shopName)
