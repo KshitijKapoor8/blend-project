@@ -5,14 +5,14 @@ final class CoffeePreferencesViewController: UIViewController {
     private let service: CoffeePreferenceProviding
     private let currentUserID: () -> String?
     private var sliders: [String: UISlider] = [:]
-    private var values: [String: UILabel] = [:]
+    private var fields: [String: UITextField] = [:]
     private let status = UILabel()
     private let saveButton = UIButton(type: .system)
     private let defaultsButton = UIButton(type: .system)
     private let skipButton = UIButton(type: .system)
     private var loadedUser: String?
     private var busy = false
-    private var mix = CoffeePreferences.initial
+    private var percentages = CoffeePreferences.initial.percentages
     private let totalLabel = UILabel()
     private var stepButtons: [UIButton] = []
     /// Shown right after sign-up or login when no preferences are saved yet.
@@ -41,30 +41,62 @@ final class CoffeePreferencesViewController: UIViewController {
         let heading = label(isOnboarding ? "What matters most in a café?" : "Coffee preferences", .largeTitle)
         heading.accessibilityTraits = .header
         let explanation = label(isOnboarding
-            ? "Tell us what you care about and Discover will pick cafés for your taste. Adjust in 5% steps; the total stays at 100%."
-            : "Adjust in 5% steps. The other categories rebalance to keep the total at 100%. Each category keeps at least 5%.", .body)
+            ? "Tell us what you care about and Discover will pick cafés for your taste. Set each category with the slider or type a percentage. Your total must equal 100%."
+            : "Set each category with the slider or type a percentage. Categories don't affect each other, but your total must equal 100% to save. Each category needs at least 5%.", .body)
         totalLabel.font = .preferredFont(forTextStyle: .headline)
         totalLabel.textColor = .blendEspresso
         totalLabel.accessibilityIdentifier = "coffeePreferencesTotal"
         var items: [UIView] = [back, heading, explanation, totalLabel]
         for key in BlendScore.categoryKeys {
             let title = label(CoffeePreferences.titles[key] ?? key, .headline)
-            let value = label("", .subheadline)
-            values[key] = value
-            let row = UIStackView(arrangedSubviews: [title, value])
-            row.spacing = 12
-            value.setContentHuggingPriority(.required, for: .horizontal)
+
+            let field = UITextField()
+            field.keyboardType = .numberPad
+            field.borderStyle = .roundedRect
+            field.textAlignment = .center
+            field.font = .preferredFont(forTextStyle: .subheadline)
+            field.adjustsFontForContentSizeCategory = true
+            field.inputAccessoryView = doneToolbar()
+            field.accessibilityLabel = "\(CoffeePreferences.titles[key] ?? key) percent"
+            field.accessibilityIdentifier = "percent-\(key)"
+            field.widthAnchor.constraint(equalToConstant: 64).isActive = true
+            field.heightAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
+            field.setContentHuggingPriority(.required, for: .horizontal)
+            // Live total while typing (no snapping yet, so typing isn't fought)
+            field.addAction(UIAction { [weak self, weak field] _ in
+                guard let self, let field else { return }
+                self.percentages[key] = min(100, Int(field.text ?? "") ?? 0)
+                self.updateValues()
+            }, for: .editingChanged)
+            // Snap to a valid 5% step when done typing
+            field.addAction(UIAction { [weak self, weak field] _ in
+                guard let self, let field else { return }
+                let typed = Int(field.text ?? "") ?? (self.percentages[key] ?? 5)
+                let snapped = Int((Double(typed) / 5).rounded()) * 5
+                self.percentages[key] = min(80, max(5, snapped))
+                self.updateValues()
+            }, for: .editingDidEnd)
+            fields[key] = field
+
+            let suffix = label("%", .subheadline)
+            suffix.setContentHuggingPriority(.required, for: .horizontal)
+            let row = UIStackView(arrangedSubviews: [title, field, suffix])
+            row.spacing = 6
+            row.alignment = .center
+
             let slider = ImportanceSlider()
             slider.minimumValue = 5
             slider.maximumValue = 80
-            slider.value = Float(mix.percentages[key] ?? 20)
+            slider.value = Float(percentages[key] ?? 20)
             slider.tintColor = .blendMocha
             slider.accessibilityLabel = "\(CoffeePreferences.titles[key] ?? key) importance"
             slider.accessibilityIdentifier = "priority-\(key)"
             slider.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
             slider.addAction(UIAction { [weak self, weak slider] _ in
                 guard let self, let slider else { return }
-                self.mix = self.mix.adjusting(key, to: Int(slider.value.rounded()))
+                self.view.endEditing(true)
+                // Independent: touches only this key
+                self.percentages[key] = Int((slider.value / 5).rounded()) * 5
                 self.updateValues()
             }, for: .valueChanged)
             sliders[key] = slider
@@ -99,6 +131,7 @@ final class CoffeePreferencesViewController: UIViewController {
         stack.translatesAutoresizingMaskIntoConstraints = false
         let scroll = UIScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.keyboardDismissMode = .interactive
         scroll.addSubview(stack)
         view.addSubview(scroll)
         NSLayoutConstraint.activate([
@@ -112,16 +145,35 @@ final class CoffeePreferencesViewController: UIViewController {
         load()
     }
 
-    private var selection: CoffeePreferences { mix }
+    private var total: Int { percentages.values.reduce(0, +) }
+    private var selection: CoffeePreferences? { CoffeePreferences(percentages: percentages) }
 
     private func updateValues() {
         for key in BlendScore.categoryKeys {
-            let percent = mix.percentages[key] ?? 20
-            values[key]?.text = "\(percent)%"
+            let percent = percentages[key] ?? 5
+            if let field = fields[key], !field.isFirstResponder { field.text = "\(percent)" }
             sliders[key]?.value = Float(percent)
             sliders[key]?.accessibilityValue = "\(percent) percent of your fit score"
         }
-        totalLabel.text = "Total: \(mix.percentages.values.reduce(0, +))%"
+        let diff = 100 - total
+        if diff == 0 {
+            totalLabel.text = "Total: 100% ✓"
+            totalLabel.textColor = .blendEspresso
+        } else {
+            totalLabel.text = diff > 0 ? "Total: \(total)% — \(diff)% left to assign"
+                                       : "Total: \(total)% — \(-diff)% over"
+            totalLabel.textColor = .systemRed
+        }
+    }
+
+    private func doneToolbar() -> UIToolbar {
+        let bar = UIToolbar()
+        bar.sizeToFit()
+        bar.items = [UIBarButtonItem(systemItem: .flexibleSpace),
+                     UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in
+                         self?.view.endEditing(true)
+                     })]
+        return bar
     }
 
     private func stepButton(symbol: String, key: String, slider: UISlider, change: Int) -> UIButton {
@@ -150,7 +202,8 @@ final class CoffeePreferencesViewController: UIViewController {
             do {
                 let saved = try await self.service.load(user: user)
                 guard self.currentUserID() == user else { self.status.text = "Your account changed. Reopen this page."; return }
-                self.mix = CoffeePreferences(percentages: (saved ?? .initial).percentages) ?? .initial
+                self.percentages = CoffeePreferences(percentages: (saved ?? .initial).percentages)?.percentages
+                    ?? CoffeePreferences.initial.percentages
                 self.loadedUser = user
                 self.updateValues()
                 self.setBusy(false)
@@ -161,7 +214,14 @@ final class CoffeePreferencesViewController: UIViewController {
         }
     }
 
-    @objc private func savePreferences() { persist(selection) }
+    @objc private func savePreferences() {
+        view.endEditing(true)   // commits and snaps any field being typed in
+        guard total == 100, let prefs = selection else {
+            status.text = "Your priorities add up to \(total)%. Adjust them to reach exactly 100% before saving."
+            return
+        }
+        persist(prefs)
+    }
     @objc private func useDefaults() { persist(nil) }
     private func persist(_ preferences: CoffeePreferences?) {
         guard !busy, let user = loadedUser, currentUserID() == user else { return }
@@ -196,6 +256,7 @@ final class CoffeePreferencesViewController: UIViewController {
     private func setBusy(_ value: Bool) {
         busy = value
         sliders.values.forEach { $0.isEnabled = !value }
+        fields.values.forEach { $0.isEnabled = !value }
         stepButtons.forEach { $0.isEnabled = !value }
         saveButton.isEnabled = !value
         defaultsButton.isEnabled = !value
