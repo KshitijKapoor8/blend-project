@@ -13,7 +13,7 @@ final class FriendBlendService: FriendBlendProviding {
     private let friends = FriendsService()
 
     func availableFriends(for uid: String) async throws -> [FriendProfile] {
-        let links = try await friends.connectionsForUser(uid, source: .cache)
+        let links = try await friends.connectionsForUser(uid, source: .default)
         return links.filter { $0.status == .accepted }.map { $0.otherProfile(than: uid) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
@@ -24,7 +24,7 @@ final class FriendBlendService: FriendBlendProviding {
         guard accepted.contains(where: { $0.id == friend.id }) else { throw FriendsError.discoveryUnavailable }
         func ratings(_ user: String) async throws -> [BlendCafeRating] {
             let snapshot = try await db.collection("ratings").whereField("userId", isEqualTo: user)
-                .getDocuments(source: .cache)
+                .getDocuments()
             return snapshot.documents.compactMap {
                 let data = $0.data()
                 guard data["userId"] as? String == user, let id = data["shopId"] as? String,
@@ -35,8 +35,9 @@ final class FriendBlendService: FriendBlendProviding {
                                        coordinate: BlendCoordinate(latitude: location?["latitude"], longitude: location?["longitude"]))
             }
         }
-        let yours = try await ratings(uid)
-        let theirs = try await ratings(friend.id)
+        async let ownRatings = ratings(uid)
+        async let friendRatings = ratings(friend.id)
+        let (yours, theirs) = try await (ownRatings, friendRatings)
         guard Auth.auth().currentUser?.uid == uid else { throw FriendsError.discoveryUnavailable }
         // Optional local-cache lookup only; never download a friend's location for a Blend.
         let shared = try? await db.collection("nearbyProfiles").document(friend.id).getDocument(source: .cache)

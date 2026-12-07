@@ -14,7 +14,7 @@ struct FriendBlendTests {
         let opposite = FriendBlend.build(yours: [rating("a", 1)], friends: [rating("a", 5)])
         precondition(opposite.matchPercent == 20 && opposite.spots[0].jointScore == 3)
         let blanks = FriendBlend.build(yours: [rating("a", 0)], friends: [rating("a", 5)])
-        precondition(blanks.matchPercent == nil && blanks.spots.isEmpty, "Blank categories are not zero-star preferences")
+        precondition(blanks.matchPercent == nil && blanks.spots.first?.yourScoreEstimated == true, "Blank categories are not zero-star preferences")
         let partial = ["product": 5.0, "vibe": 0, "service": 0, "seating": 0, "location": 0]
         let partialBlend = FriendBlend.build(
             yours: [BlendCafeRating(shopID: "a", shopName: "A", categories: partial)],
@@ -26,7 +26,17 @@ struct FriendBlendTests {
             friends: [BlendCafeRating(shopID: "a", shopName: "A", categories: ["product": 0, "vibe": 5])])
         precondition(incomparable.matchPercent == nil, "No compatibility inferred from shared blanks")
         let noShared = FriendBlend.build(yours: [rating("a", 4)], friends: [rating("b", 5)])
-        precondition(noShared.matchPercent == nil && noShared.spots.isEmpty)
+        precondition(noShared.matchPercent == nil && noShared.spots.count == 2)
+        let newVisitor = FriendBlend.build(yours: [], friends: [BlendCafeRating(shopID: "new", shopName: "New", categories: ["product": 5, "vibe": 1, "service": 4, "seating": 2, "location": 3])],
+            yourWeights: ["product": 0.1, "vibe": 0.6, "service": 0.1, "seating": 0.1, "location": 0.1])
+        precondition(newVisitor.matchPercent == nil && newVisitor.sharedCafeCount == 0)
+        precondition(newVisitor.spots.count == 1 && newVisitor.spots[0].yourScoreEstimated && !newVisitor.spots[0].friendScoreEstimated)
+        precondition(abs(newVisitor.spots[0].yourScore - 2.0) < 0.000001, "Unseen fit uses all five category ratings with the new visitor's weights")
+        let noVisits = FriendBlend.build(yours: [], friends: [])
+        precondition(noVisits.spots.isEmpty, "Never invent a café neither person rated")
+        let coldSwap = FriendBlend.build(yours: [rating("a", 4)], friends: [rating("b", 5)])
+        let swappedCold = FriendBlend.build(yours: [rating("b", 5)], friends: [rating("a", 4)])
+        precondition(coldSwap.spots.map(\.shopID) == swappedCold.spots.map(\.shopID))
         let weighted = FriendBlend.build(
             yours: [BlendCafeRating(shopID: "w", shopName: "Weighted", categories: ["product": 5, "vibe": 1])],
             friends: [BlendCafeRating(shopID: "w", shopName: "Weighted", categories: ["product": 1, "vibe": 5])]
@@ -41,11 +51,16 @@ struct FriendBlendTests {
         precondition(result.spots.first { $0.shopID == "d" }?.yourScoreEstimated == true)
         precondition(result.spots.first { $0.shopID == "c" }?.friendScoreEstimated == true)
         precondition(result.spots.allSatisfy { (0...5).contains($0.yourScore) && (0...5).contains($0.friendScore) })
+        precondition(result.recommendationsForYou.contains { $0.shopID == "a" })
+        precondition(result.recommendationsForYou.contains { $0.shopID == "d" && $0.yourScoreEstimated })
+        precondition(!result.recommendationsForYou.contains { $0.shopID == "c" }, "Never label a viewer-only café as new to the viewer")
+        precondition(newVisitor.recommendationsForYou.count == 1)
+        precondition(FriendBlend.build(yours: [rating("only-you", 5)], friends: []).recommendationsForYou.isEmpty)
         let swapped = FriendBlend.build(yours: theirs, friends: yours)
         precondition(result.matchPercent == swapped.matchPercent)
         precondition(result.spots.map(\.shopID) == swapped.spots.map(\.shopID))
         let invalid = FriendBlend.build(yours: [rating("a", .nan)], friends: [rating("a", 4)])
-        precondition(invalid.matchPercent == nil && invalid.spots.isEmpty)
+        precondition(invalid.matchPercent == nil && invalid.spots.first?.yourScoreEstimated == true)
         precondition(FeedComment.validatedText(" \n ") == nil)
         precondition(FeedComment.validatedText(" Hello \n") == "Hello")
         precondition(FeedComment.validatedText(String(repeating: "a", count: 501)) == nil)
@@ -83,6 +98,12 @@ struct FriendBlendTests {
         precondition(abs(reversed.spots[0].jointScore - personalized.spots[0].jointScore) < 0.000001)
         let coffee = BlendCafeRating(shopID: "coffee", shopName: "Coffee", categories: ["product": 5, "vibe": 1])
         let atmosphere = BlendCafeRating(shopID: "atmosphere", shopName: "Atmosphere", categories: ["product": 2, "vibe": 5])
+        let newCoffee = FriendBlend.build(yours: [], friends: [coffee, atmosphere], yourWeights: coffeeFirst.weights)
+        let newVibe = FriendBlend.build(yours: [], friends: [coffee, atmosphere], yourWeights: vibeFirst.weights)
+        precondition(newCoffee.recommendationsForYou.first?.shopID == "coffee")
+        precondition(newVibe.recommendationsForYou.first?.shopID == "atmosphere", "New-to-you suggestions respond to your own priorities without prior visits")
+        let newPartial = FriendBlend.build(yours: [], friends: [BlendCafeRating(shopID: "partial", shopName: "Partial", categories: partial)])
+        precondition(newPartial.recommendationsForYou[0].yourScore == 5, "Blank categories never lower an unseen café's fit")
         let preferCoffee = FriendBlend.build(yours: [coffee, atmosphere], friends: [coffee, atmosphere], yourWeights: coffeeFirst.weights, friendWeights: coffeeFirst.weights)
         let preferVibe = FriendBlend.build(yours: [coffee, atmosphere], friends: [coffee, atmosphere], yourWeights: vibeFirst.weights, friendWeights: vibeFirst.weights)
         precondition(preferCoffee.spots.first?.shopID == "coffee")

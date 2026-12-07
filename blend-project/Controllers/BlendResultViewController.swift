@@ -61,7 +61,7 @@ final class BlendResultViewController: UIViewController {
         ])
         let basis = label(blend.sharedCafeCount == 0
             ? "Rate some of the same cafés to calculate a match."
-            : "Based on \(blend.sharedCafeCount) shared \(blend.sharedCafeCount == 1 ? "café" : "cafés") saved on this device.",
+            : "Based on \(blend.sharedCafeCount) shared \(blend.sharedCafeCount == 1 ? "café" : "cafés").",
             style: .subheadline)
         let heading = label("BEST SPOTS FOR YOU TWO", style: .headline)
         heading.accessibilityTraits = .header
@@ -74,11 +74,11 @@ final class BlendResultViewController: UIViewController {
         about.addTarget(self, action: #selector(showAbout), for: .touchUpInside)
         let backRow = UIStackView(arrangedSubviews: [back, UIView(), about])
         var items: [UIView] = [backRow, title, diagram, basis, heading]
-        if blend.spots.isEmpty {
-            items.append(label("Not enough saved ratings yet. Shared cafés appear first; estimates need at least three rated cafés per person. Refresh Profile and Feed, then try again.",
+        if blend.recommendationsForYou.isEmpty {
+            items.append(label("No recommendations yet. Your friend needs at least one café rating to suggest a shared favorite or somewhere new to you.",
                                style: .body))
         }
-        for (index, spot) in blend.spots.prefix(10).enumerated() {
+        for (index, spot) in blend.recommendationsForYou.prefix(10).enumerated() {
             let name = label("\(index + 1). \(spot.shopName)", style: .headline)
             let scores = label(
                 String(format: "Together %.1f / 5\nYour fit %.1f%@ · %@’s fit %.1f%@",
@@ -89,7 +89,11 @@ final class BlendResultViewController: UIViewController {
             }
             let distances = label("You: \(miles(spot.yourDistanceMiles)) · \(friend.name): \(miles(spot.friendDistanceMiles))", style: .subheadline)
             distances.accessibilityIdentifier = "blendSpotDistances-\(index)"
-            let content = UIStackView(arrangedSubviews: [name, scores, distances])
+            let visitText = spot.yourScoreEstimated ? "New to you" : "Both rated"
+            let visit = label(visitText, style: .caption1)
+            visit.textColor = .blendMocha
+            visit.accessibilityIdentifier = "blendSpotVisit-\(index)"
+            let content = UIStackView(arrangedSubviews: [name, visit, scores, distances])
             content.axis = .vertical
             content.spacing = 8
             content.isLayoutMarginsRelativeArrangement = true
@@ -109,7 +113,7 @@ final class BlendResultViewController: UIViewController {
         config.baseForegroundColor = .blendCard
         share.configuration = config
         share.heightAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
-        share.isEnabled = !blend.spots.isEmpty
+        share.isEnabled = !blend.recommendationsForYou.isEmpty
         share.addTarget(self, action: #selector(shareBlend(_:)), for: .touchUpInside)
         let lastContent = items.last
         items.append(share)
@@ -151,11 +155,11 @@ final class BlendResultViewController: UIViewController {
     }
 
     @objc private func showAbout() {
-        showMessage("How Blend works", "Your survey states which categories matter to you. Fit scores weight your café ratings or labeled estimates using those priorities. Both people count equally. Taste match compares shared reviews; it is not a scientific compatibility measure. A limited history can bias the results.")
+        showMessage("How Blend works", "Your survey states which categories matter to you. Shared cafés use each person’s own ratings. For a café only one person has rated, we estimate the other person’s fit from those category ratings and their priorities. With at least three rated cafés each, we also adjust for their usual rating patterns. Both people count equally. Taste match compares shared reviews; it is not a scientific compatibility measure. A limited history can bias the results.")
     }
 
     @objc private func shareBlend(_ sender: UIButton) {
-        let lines = blend.spots.prefix(3).map { String(format: "%@: %.1f / 5 together", $0.shopName, $0.jointScore) }
+        let lines = blend.recommendationsForYou.prefix(3).map { String(format: "%@: %.1f / 5 together", $0.shopName, $0.jointScore) }
         let text = (["Our Blend: You + \(friend.name)"] + lines).joined(separator: "\n")
         let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = sender
