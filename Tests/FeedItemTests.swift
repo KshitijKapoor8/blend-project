@@ -15,6 +15,12 @@ struct FeedItemTests {
             "k": FriendProfile(id: "k", name: "Karnika Choudhury", username: "karnika"),
             "p": FriendProfile(id: "p", name: "Pranav", username: "pranav")
         ]
+        let avatarURL = URL(string: "https://example.com/profile.jpg")!
+        precondition(FriendProfile.validatedPhotoURL("  https://example.com/profile.jpg  ") == avatarURL)
+        precondition(FriendProfile.validatedPhotoURL("") == nil)
+        precondition(FriendProfile.validatedPhotoURL("file:///private/photo.jpg") == nil)
+        precondition(FriendProfile.validatedPhotoURL("relative.jpg") == nil)
+        precondition(FriendProfile(id: "p", name: "Pranav", username: "pranav", photoURL: avatarURL).photoURL == avatarURL)
         let ratings = [
             rating("first", by: "p", created: 9_000),
             rating("second", by: "p", created: 5_000),

@@ -38,7 +38,7 @@ struct FeedItem {
     }
 
     var rating: FeedRating
-    let author: FriendProfile
+    var author: FriendProfile
     var kind: Kind
     /// Written by the signed-in user.
     var isOwn = false

@@ -192,6 +192,11 @@ xcrun swiftc -target arm64-apple-macos26.0 -module-cache-path /tmp/blend-filter-
 This branch incorporates the pending **Feed branch PR #14** instead of duplicating
 its heart implementation, preserving its author history and the current rules.
 Both full reviews and compact activity cards now have heart and comment controls.
+Both card types display the author’s saved profile photo, with initials while loading or
+when no valid photo is available. Own photos come from the signed-in user’s profile;
+friends’ photos come only from their accepted-friend shared profiles. Each visible author
+is loaded once per feed refresh, images use the existing memory cache, and reuse cancels
+old requests and rejects late results. Pull to refresh after changing a profile photo.
 A heart toggles your ID atomically in `likedBy`; its count is the number of unique
 IDs. Only one like operation per post is allowed at a time, and a failed operation
 rolls back the visible change. Likes and comments do not move the rating in Feed.

@@ -1,6 +1,6 @@
 import UIKit
 
-/// Downloads rating photos once and keeps them in memory.
+/// Shares an in-memory image cache across rating photos and profile avatars.
 final class FeedImageLoader {
     static let shared = FeedImageLoader()
     private let cache = NSCache<NSURL, UIImage>()
@@ -17,8 +17,12 @@ final class FeedImageLoader {
 /// Shared card chrome: rounded card inset inside a clear cell.
 class FeedCardCell: UITableViewCell {
     let card = UIView()
-    let avatar = AvatarLabel()
+    let avatar = FeedAvatarView()
     let headline = UILabel()
+    var avatarImageLoader: @MainActor (URL) async -> UIImage? {
+        get { avatar.imageLoader }
+        set { avatar.imageLoader = newValue }
+    }
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -51,6 +55,14 @@ class FeedCardCell: UITableViewCell {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        avatar.reset()
+        avatar.text = nil
+    }
+
+    func configureAvatar(_ profile: FriendProfile) { avatar.show(profile) }
 
     /// Pins a view inside the card with 16pt padding.
     func fill(with content: UIView) {
@@ -166,7 +178,7 @@ final class FeedReviewCell: FeedCardCell {
 
     func configure(with item: FeedItem, viewer: String?, likePending: Bool = false) {
         let rating = item.rating
-        avatar.text = item.author.initials
+        configureAvatar(item.author)
         headline.attributedText = Self.headline(item.displayName, " rated ", rating.shopName)
         age.text = FeedItem.shortAge(item.date)
 
@@ -288,7 +300,7 @@ final class FeedActivityCell: FeedCardCell {
         like.accessibilityValue = "\(rating.likeCount) likes"
         like.accessibilityTraits = liked ? [.button, .selected] : .button
         let age = FeedItem.shortAge(item.date)
-        avatar.text = item.author.initials
+        configureAvatar(item.author)
         headline.attributedText = Self.headline(item.displayName, item.isOwn ? " are back at " : " is back at ", rating.shopName)
         let visit = rating.visitCount > 1 ? "Visit #\(rating.visitCount) · " : ""
         detail.text = "\(visit)Rated \(String(format: "%.1f", rating.score)) · \(age)"

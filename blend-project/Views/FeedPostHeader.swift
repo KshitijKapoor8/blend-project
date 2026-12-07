@@ -2,7 +2,7 @@ import UIKit
 
 /// The top of a post's page: who posted, the photo, every category rating, the review, and the like button.
 final class FeedPostHeader: UIView {
-    private let avatar = AvatarLabel()
+    private let avatar = FeedAvatarView()
     private let headline = UILabel()
     private let age = UILabel()
     private let photo = UIImageView()
@@ -14,11 +14,12 @@ final class FeedPostHeader: UIView {
 
     var onLike: (() -> Void)?
 
-    init(item: FeedItem) {
+    init(item: FeedItem, avatarLoader: @escaping @MainActor (URL) async -> UIImage? = { await FeedImageLoader.shared.image(for: $0) }) {
         super.init(frame: .zero)
         let rating = item.rating
 
-        avatar.text = item.author.initials
+        avatar.imageLoader = avatarLoader
+        avatar.show(item.author)
         avatar.backgroundColor = item.kind == .review ? .blendLatte : .blendHighlight
         avatar.font = .preferredFont(forTextStyle: .subheadline)
         avatar.textAlignment = .center
