@@ -24,9 +24,7 @@ async function postRating(actor, uid, ratings, { revisit = false, comment = '', 
       Object.assign(data, {visitCount: existing ? visits(existing) + 1 : 1,
         ratingCount: existing ? given(existing) + 1 : 1, activity: existing ? 'revisit' : 'new', postedAt: serverTimestamp()});
     } else {
-      if (!['new','revisit'].includes(existing.activity)) {
-        data.activity = existing.updatedAt && existing.createdAt && existing.updatedAt.toMillis() - existing.createdAt.toMillis() > 60000 ? 'revisit' : 'new';
-      }
+      data.activity = 'edit';
       if (!(existing.postedAt instanceof Timestamp)) data.postedAt = existing.updatedAt ?? existing.createdAt ?? Timestamp.now();
     }
     const before = existing?.inSummary === true ? existing.ratings : null;
@@ -67,6 +65,11 @@ test('first ratings, revisits and edits are stored with the right counts', async
       await setDoc(doc(c.firestore(), 'friendConnections', 'alex:blair'), { sender: 'alex', recipient: 'blair', status: 'accepted' });
     });
 
+    // A first visit has to be a rating: no stars, no rating.
+    await assertFails(postRating(db.alex, 'alex', stars(0, 0, 0, 0, 0)));
+    await assertFails(setDoc(doc(db.alex, 'ratings', 'alex_epoch'),
+      { userId: 'alex', shopId: 'epoch', shopName: 'Epoch', visitCount: 1 }), 'no visit-only first record');
+
     // First rating: visit 1, rating 1, posted to the Feed, counted in the shop's totals.
     await assertSucceeds(postRating(db.alex, 'alex', stars(5, 4, 4, 3, 0)));
     let rating = await stored('ratings/alex_epoch');
@@ -82,7 +85,7 @@ test('first ratings, revisits and edits are stored with the right counts', async
     await new Promise(r => setTimeout(r, 20));
     await assertSucceeds(postRating(db.alex, 'alex', stars(4, 4, 4, 3, 2), { comment: 'typo fixed' }));
     rating = await stored('ratings/alex_epoch');
-    assert.equal(rating.activity, 'new');
+    assert.equal(rating.activity, 'edit', 'an edit is shown as a rating');
     assert.equal(rating.visitCount, 1);
     assert.equal(rating.ratingCount, 1);
     assert.equal(rating.postedAt.toMillis(), firstPosted, 'edit does not repost');
@@ -140,7 +143,7 @@ test('first ratings, revisits and edits are stored with the right counts', async
 });
 
 
-test('legacy edits preserve their original feed date and activity', async () => {
+test('editing an older rating keeps its feed date and shows it as a rating', async () => {
   const env = await initializeTestEnvironment({projectId:'demo-blend-legacy-edit-fix',firestore:{rules:readFileSync(new URL('./firestore.rules',import.meta.url),'utf8')}});
   try {
     await env.clearFirestore();
@@ -155,7 +158,7 @@ test('legacy edits preserve their original feed date and activity', async () => 
       await postRating(actor,'alex',stars(4,4,4,4,4),{comment:'Typo fixed'});
       const first=(await getDoc(doc(actor,'ratings/alex_epoch'))).data();
       assert.equal(first.postedAt.toMillis(),updatedAt.toMillis());
-      assert.equal(first.activity,oldRevisit?'revisit':'new');
+      assert.equal(first.activity,'edit');
       assert.equal(first.visitCount,4);
       await postRating(actor,'alex',stars(5,4,4,4,4),{comment:'Second edit'});
       const second=(await getDoc(doc(actor,'ratings/alex_epoch'))).data();

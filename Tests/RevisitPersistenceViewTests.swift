@@ -22,7 +22,7 @@ final class RevisitPersistenceTests: XCTestCase {
         window.rootViewController = nav
         window.makeKeyAndVisible()
         let db = Firestore.firestore()
-        for (key, expectedActivity) in [("legacy-new", "new"), ("legacy-revisit", "revisit")] {
+        for key in ["legacy-new", "legacy-revisit"] {
             let ref = db.collection("ratings").document(user + "_regression-" + key)
             let original = try await ref.getDocument(source: .server).data()!
             let oldDate = original["updatedAt"] as! Timestamp
@@ -33,7 +33,7 @@ final class RevisitPersistenceTests: XCTestCase {
             try await post(page, nav: nav)
             let stored = try await ref.getDocument(source: .server).data()!
             XCTAssertEqual((stored["postedAt"] as! Timestamp).dateValue(), oldDate.dateValue())
-            XCTAssertEqual(stored["activity"] as? String, expectedActivity)
+            XCTAssertEqual(stored["activity"] as? String, "edit", "An edit is always shown as a rating")
             XCTAssertEqual(stored["visitCount"] as? Int, 4)
             XCTAssertNil(stored["ratingCount"])
             let summary = try await ShopService().summary(for: "regression-" + key)
@@ -42,7 +42,7 @@ final class RevisitPersistenceTests: XCTestCase {
             let feed = try await FeedService().ratings(by: user)
             let edited = feed.first { $0.id == ref.documentID }!
             XCTAssertEqual(edited.postedAt, oldDate.dateValue())
-            XCTAssertEqual(edited.isRevisit, expectedActivity == "revisit")
+            XCTAssertFalse(edited.isRevisit)
             let second = try await open("regression-" + key, revisit: false, nav: nav)
             second.commentTextView.text = "Second edit keeps the same feed date"
             try await post(second, nav: nav)

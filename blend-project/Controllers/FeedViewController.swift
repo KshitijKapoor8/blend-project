@@ -1,7 +1,7 @@
 import FirebaseAuth
 import UIKit
 
-final class FeedViewController: UIViewController, UITableViewDataSource {
+final class FeedViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
     private let service = FeedService()
     private let status = UILabel()
     private let table = UITableView(frame: .zero, style: .plain)
@@ -12,6 +12,9 @@ final class FeedViewController: UIViewController, UITableViewDataSource {
     private var errorMessage: String?
     private var loadRequest = UUID()
     private var likesInFlight: [String: UUID] = [:]
+    /// The post page that's open, kept in step with likes made on it or in the Feed.
+    private weak var postPage: FeedCommentsViewController?
+    private var openPostID: String?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -49,6 +52,7 @@ final class FeedViewController: UIViewController, UITableViewDataSource {
         status.accessibilityTraits = .updatesFrequently
 
         table.dataSource = self
+        table.delegate = self
         table.backgroundColor = .clear
         table.separatorStyle = .none
         table.showsVerticalScrollIndicator = false
@@ -151,6 +155,7 @@ final class FeedViewController: UIViewController, UITableViewDataSource {
                     if let index = self.items.firstIndex(where: { $0.rating.id == ratingId }) {
                         self.table.reconfigureRows(at: [IndexPath(row: index, section: 0)])
                     }
+                    self.refreshOpenPost(ratingId)
                 }
             }
             do {
@@ -163,13 +168,29 @@ final class FeedViewController: UIViewController, UITableViewDataSource {
         }
     }
 
-    private func openComments(_ item: FeedItem) {
-        guard let user, Auth.auth().currentUser?.uid == user else { return }
+    /// The post's page: every category rating, likes, and comments. Tapping a post or its Comment button opens it.
+    private func openPost(_ item: FeedItem) {
+        guard let user, Auth.auth().currentUser?.uid == user, presentedViewController == nil else { return }
         var names: [String: String] = [:]
         for post in items { names[post.author.id] = post.author.name }
-        let page = FeedCommentsViewController(ratingID: item.rating.id, ownerID: item.rating.userId,
-                                               viewer: user, names: names)
+        let ratingId = item.rating.id
+        let page = FeedCommentsViewController(post: item, viewer: user, names: names) { [weak self] in
+            self?.toggleLike(ratingId)
+        }
+        postPage = page
+        openPostID = ratingId
+        refreshOpenPost(ratingId)
         present(UINavigationController(rootViewController: page), animated: true)
+    }
+
+    private func refreshOpenPost(_ ratingId: String) {
+        guard openPostID == ratingId, let item = items.first(where: { $0.rating.id == ratingId }) else { return }
+        postPage?.updateLike(item.rating, pending: likesInFlight[ratingId] != nil)
+    }
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: false)
+        openPost(items[indexPath.row])
     }
 
     /// Updates one post right away, without waiting for Firestore.
@@ -179,6 +200,7 @@ final class FeedViewController: UIViewController, UITableViewDataSource {
         items[index].rating.likedBy.removeAll { $0 == user }
         if liked { items[index].rating.likedBy.append(user) }
         table.reconfigureRows(at: [IndexPath(row: index, section: 0)])
+        refreshOpenPost(ratingId)
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { items.count }
@@ -190,13 +212,13 @@ final class FeedViewController: UIViewController, UITableViewDataSource {
             cell.configure(with: item, viewer: user, likePending: likesInFlight[item.rating.id] != nil)
             let ratingId = item.rating.id
             cell.onLike = { [weak self] in self?.toggleLike(ratingId) }
-            cell.onComment = { [weak self] in self?.openComments(item) }
+            cell.onComment = { [weak self] in self?.openPost(item) }
             return cell
         }
         let cell = tableView.dequeueReusableCell(withIdentifier: FeedActivityCell.identifier, for: indexPath) as! FeedActivityCell
         cell.configure(with: item, viewer: user, likePending: likesInFlight[item.rating.id] != nil)
         cell.onLike = { [weak self] in self?.toggleLike(item.rating.id) }
-        cell.onComment = { [weak self] in self?.openComments(item) }
+        cell.onComment = { [weak self] in self?.openPost(item) }
         return cell
     }
 }

@@ -17,9 +17,20 @@ final class FeedCommentsViewController: UIViewController, UITableViewDataSource,
     private var loading = false
     private var posting = false
     private var loaded = false
+    /// Set when opened from a Feed post: the page then shows the whole post above its comments.
+    private let postHeader: FeedPostHeader?
+
+    /// Opens a Feed post: its ratings, likes, and comments. `onLike` toggles the viewer's like.
+    convenience init(post: FeedItem, viewer: String, names: [String: String], onLike: @escaping () -> Void) {
+        self.init(ratingID: post.rating.id, ownerID: post.rating.userId, viewer: viewer, names: names,
+                  header: FeedPostHeader(item: post))
+        postHeader?.onLike = onLike
+        updateLike(post.rating, pending: false)
+    }
 
     init(ratingID: String, ownerID: String, viewer: String, names: [String: String],
-         service: FeedCommentsProviding? = nil, currentUserID: (() -> String?)? = nil) {
+         service: FeedCommentsProviding? = nil, currentUserID: (() -> String?)? = nil, header: FeedPostHeader? = nil) {
+        self.postHeader = header
         self.ratingID = ratingID
         self.ownerID = ownerID
         self.viewer = viewer
@@ -34,7 +45,7 @@ final class FeedCommentsViewController: UIViewController, UITableViewDataSource,
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .blendCream
-        title = "Comments"
+        title = postHeader == nil ? "Comments" : "Post"
         navigationItem.leftBarButtonItem = UIBarButtonItem(title: "Close", style: .plain, target: self, action: #selector(close))
         navigationController?.navigationBar.tintColor = .blendEspresso
         let appearance = UINavigationBarAppearance()
@@ -71,7 +82,8 @@ final class FeedCommentsViewController: UIViewController, UITableViewDataSource,
         post.configuration = config
         post.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         post.addTarget(self, action: #selector(postComment), for: .touchUpInside)
-        let stack = UIStackView(arrangedSubviews: [status, table, input, post])
+        // On a post page the post is at the top, so the comment status sits by the reply box.
+        let stack = UIStackView(arrangedSubviews: postHeader == nil ? [status, table, input, post] : [table, status, input, post])
         stack.axis = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -84,6 +96,15 @@ final class FeedCommentsViewController: UIViewController, UITableViewDataSource,
         ])
         updatePostButton()
         reload()
+    }
+
+    /// With a post, section 0 is the post itself and section 1 the comments; otherwise just comments.
+    private var commentSection: Int { postHeader == nil ? 0 : 1 }
+
+    /// Shows the post's current likes. Called again when the Feed finishes a like or unlike.
+    func updateLike(_ rating: FeedRating, pending: Bool) {
+        postHeader?.setLike(liked: rating.likedBy.contains(viewer), count: rating.likeCount,
+                            enabled: !pending && currentUserID() == viewer)
     }
 
     @objc private func close() { dismiss(animated: true) }
@@ -131,7 +152,7 @@ final class FeedCommentsViewController: UIViewController, UITableViewDataSource,
                 self.input.text = ""
                 self.status.text = "Comment posted."
                 self.table.reloadData()
-                self.table.scrollToRow(at: IndexPath(row: self.comments.count - 1, section: 0), at: .bottom, animated: true)
+                self.table.scrollToRow(at: IndexPath(row: self.comments.count - 1, section: self.commentSection), at: .bottom, animated: true)
             } catch {
                 self.status.text = "Couldn't post. Your comment is still here; check your connection or friendship and try again."
             }
@@ -150,9 +171,30 @@ final class FeedCommentsViewController: UIViewController, UITableViewDataSource,
         return next.utf16.count <= FeedComment.maximumLength
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { comments.count }
+    func numberOfSections(in tableView: UITableView) -> Int { commentSection + 1 }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        section == commentSection ? comments.count : 1
+    }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if indexPath.section != commentSection, let postHeader {
+            // The post is a self-sizing cell, so it always fits its photo, ratings and review.
+            let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+            cell.backgroundColor = .clear
+            cell.selectionStyle = .none
+            cell.separatorInset = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: .greatestFiniteMagnitude)
+            postHeader.removeFromSuperview()
+            postHeader.translatesAutoresizingMaskIntoConstraints = false
+            cell.contentView.addSubview(postHeader)
+            NSLayoutConstraint.activate([
+                postHeader.topAnchor.constraint(equalTo: cell.contentView.topAnchor),
+                postHeader.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor),
+                postHeader.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor),
+                postHeader.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor)
+            ])
+            return cell
+        }
         let comment = comments[indexPath.row]
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
         var content = cell.defaultContentConfiguration()
@@ -168,11 +210,13 @@ final class FeedCommentsViewController: UIViewController, UITableViewDataSource,
     }
 
     func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
-        comments[indexPath.row].authorID == viewer || ownerID == viewer
+        guard indexPath.section == commentSection else { return false }
+        return comments[indexPath.row].authorID == viewer || ownerID == viewer
     }
 
     func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
-        guard editingStyle == .delete, !posting, !loading, currentUserID() == viewer else { return }
+        guard editingStyle == .delete, indexPath.section == commentSection, !posting, !loading,
+              currentUserID() == viewer else { return }
         let comment = comments[indexPath.row]
         posting = true
         updatePostButton()

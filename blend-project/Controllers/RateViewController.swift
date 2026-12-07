@@ -289,13 +289,10 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
                     savedData[RatingActivity.activityField] = counts.activity
                     savedData[RatingActivity.postedAtField] = FieldValue.serverTimestamp()
                 } else if let existing {
-                    // Freeze the old feed state before updatedAt changes, including pre-revisit records.
+                    // An edit is a rating: the Feed shows it as a full card, in the same place as before.
                     let oldUpdated = existing["updatedAt"] as? Timestamp
                     let oldCreated = existing["createdAt"] as? Timestamp
-                    if RatingActivity.isRevisit(existing) == nil {
-                        savedData[RatingActivity.activityField] = RatingActivity.preservedActivity(
-                            existing, createdAt: oldCreated?.dateValue(), updatedAt: oldUpdated?.dateValue())
-                    }
+                    savedData[RatingActivity.activityField] = RatingActivity.edit
                     if existing[RatingActivity.postedAtField] as? Timestamp == nil {
                         savedData[RatingActivity.postedAtField] = oldUpdated ?? oldCreated ?? Timestamp(date: Date())
                     }

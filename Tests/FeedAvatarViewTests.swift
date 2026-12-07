@@ -41,6 +41,15 @@ import UIKit
    XCTAssertEqual(cell.avatar.text,"SP","Failed downloads retain initials")
   }
  }
+ func testPostPageUsesTheSameProfilePhoto() async throws {
+  let image = UIGraphicsImageRenderer(size:CGSize(width:20,height:20)).image { context in UIColor.green.setFill();context.fill(CGRect(x:0,y:0,width:20,height:20)) }
+  let profile = FriendProfile(id:"person",name:"Photo Person",username:"photo",photoURL:URL(string:"https://example.com/profile.jpg"))
+  let rating = FeedRating(id:"post",userId:profile.id,shopName:"Cafe",score:4,categories:["product":4],comment:"Good",photoURL:nil,likedBy:[],createdAt:Date(),updatedAt:Date())
+  let header = FeedPostHeader(item:FeedItem(rating:rating,author:profile,kind:.review),avatarLoader:{_ in image})
+  let photo = try XCTUnwrap(descendants(header).compactMap{$0 as? UIImageView}.first{$0.accessibilityIdentifier == "feedProfilePhoto"})
+  try await waitUntil { photo.image === image }
+  XCTAssertFalse(photo.isHidden)
+ }
  private func waitUntil(_ condition: () -> Bool) async throws {
   for _ in 0..<100 { if condition() { return }; try await Task.sleep(for:.milliseconds(10)) }
   XCTAssertTrue(condition())

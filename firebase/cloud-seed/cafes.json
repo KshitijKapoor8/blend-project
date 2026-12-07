@@ -1,0 +1,352 @@
+[
+ {
+  "address": "4930 S Congress Ave, Unit 304C, Austin, TX  78745, United States",
+  "id": "I1CF31C38C3A416E2",
+  "latitude": 30.2127515,
+  "longitude": -97.7711053,
+  "name": "Merfolk\u2019s Specialty Coffee"
+ },
+ {
+  "address": "3504 Montopolis Dr, Austin, TX  78744, United States",
+  "id": "I161B27341EBE7526",
+  "latitude": 30.2079276,
+  "longitude": -97.7155254,
+  "name": "Radio/East"
+ },
+ {
+  "address": "4204 Menchaca Rd, Austin, TX 78704, United States",
+  "id": "I68A357D6753BC1BD",
+  "latitude": 30.2315215,
+  "longitude": -97.7877831,
+  "name": "Radio Coffee & Beer"
+ },
+ {
+  "address": "3600 S Lamar Blvd, Austin, TX  78704, United States",
+  "id": "I79E085674A54B0B0",
+  "latitude": 30.2391905,
+  "longitude": -97.7888553,
+  "name": "BarleyBean"
+ },
+ {
+  "address": "2301 E Riverside Dr, Austin, TX  78741, United States",
+  "id": "I759287EF4028328C",
+  "latitude": 30.2364725,
+  "longitude": -97.7260205,
+  "name": "Black Rock Coffee Bar"
+ },
+ {
+  "address": "1333 Shore District Dr, Ste 606, Austin, TX  78741, United States",
+  "id": "I2906B1B905D8D3B3",
+  "latitude": 30.2435048,
+  "longitude": -97.7277453,
+  "name": "Gen Bobabee & Coffee House"
+ },
+ {
+  "address": "1920 S Congress Ave, Austin, TX 78704, United States",
+  "id": "IFFAFD2CCA81BE471",
+  "latitude": 30.2445246,
+  "longitude": -97.7519105,
+  "name": "Magnolia Cafe"
+ },
+ {
+  "address": "1505 Town Creek Dr, Austin, TX 78741, United States",
+  "id": "IF8D528B12C816153",
+  "latitude": 30.2417084,
+  "longitude": -97.7269408,
+  "name": "The Buzz Mill"
+ },
+ {
+  "address": "1904 S Lamar Blvd, Austin, TX  78704, United States",
+  "id": "ID30E7F08B267733A",
+  "latitude": 30.2497516,
+  "longitude": -97.7673529,
+  "name": "Desnudo Coffee"
+ },
+ {
+  "address": "3212 E Cesar Chavez St, Austin, TX  78702, United States",
+  "id": "ICDEE857D78D6807C",
+  "latitude": 30.2521815,
+  "longitude": -97.7077058,
+  "name": "Hecho Amano Coffee"
+ },
+ {
+  "address": "1400 S Congress Ave, Ste A102, Austin, TX  78704, United States",
+  "id": "I3D91933CB85E3301",
+  "latitude": 30.2496866,
+  "longitude": -97.7498471,
+  "name": "La La Land"
+ },
+ {
+  "address": "114 Linden St, Austin, TX  78702, United States",
+  "id": "I9B02A632D2536118",
+  "latitude": 30.253016,
+  "longitude": -97.710762,
+  "name": "Praxis Coffee Roasters"
+ },
+ {
+  "address": "2400 E Cesar Chavez St, Ste 200, Austin, TX  78702, United States",
+  "id": "IB6530B81539EBACC",
+  "latitude": 30.2548013,
+  "longitude": -97.717676,
+  "name": "Rockman Coffee and Bakeshop"
+ },
+ {
+  "address": "1905 S 1st St, Austin, TX  78704, United States",
+  "id": "I1DF888C7F976E7E8",
+  "latitude": 30.2461209,
+  "longitude": -97.756537,
+  "name": "Sightseer Coffee"
+ },
+ {
+  "address": "2614 E Cesar Chavez St, Austin, TX  78702, United States",
+  "id": "I2F14C65262FA6090",
+  "latitude": 30.2536194,
+  "longitude": -97.7142264,
+  "name": "Strangelove"
+ },
+ {
+  "address": "2312 Morelos St, Austin, TX  78702, United States",
+  "id": "IFF846346AD2C1BA2",
+  "latitude": 30.2616685,
+  "longitude": -97.7158034,
+  "name": "A Hole Coffee"
+ },
+ {
+  "address": "515 S Congress Ave, Austin, TX  78704, United States",
+  "id": "ICD156D3D4417ED46",
+  "latitude": 30.2561237,
+  "longitude": -97.7462863,
+  "name": "Bennu Coffee"
+ },
+ {
+  "address": "1619 E Cesar Chavez St, Austin, TX  78702, United States",
+  "id": "ICCEB307EEE939596",
+  "latitude": 30.2578038,
+  "longitude": -97.7271557,
+  "name": "Flat Track Coffee"
+ },
+ {
+  "address": "641 Tillery St, Austin, TX  78702, United States",
+  "id": "I546C285C95001C45",
+  "latitude": 30.2578909,
+  "longitude": -97.7056562,
+  "name": "Flitch Coffee"
+ },
+ {
+  "address": "2324 E Cesar Chavez St, Austin, TX  78702, United States",
+  "id": "I6B9E9CECBE48BF3A",
+  "latitude": 30.2551995,
+  "longitude": -97.7182426,
+  "name": "Ghoul Coffee"
+ },
+ {
+  "address": "1614 E 6th St, Unit 112, Austin, TX  78702, United States",
+  "id": "I66F1FF34812480A2",
+  "latitude": 30.2628788,
+  "longitude": -97.7254225,
+  "name": "Klerje Coffee"
+ },
+ {
+  "address": "207 San Jacinto Blvd, Ste 200, Austin, TX  78701, United States",
+  "id": "I6BEC543D658D20B8",
+  "latitude": 30.2643897,
+  "longitude": -97.7414108,
+  "name": "Revolucion Coffee + Juice"
+ },
+ {
+  "address": "979 Springdale Rd, Ste 130, Austin, TX  78702, United States",
+  "id": "I65FA1C3FD63BE212",
+  "latitude": 30.2628214,
+  "longitude": -97.6962948,
+  "name": "Stargazer"
+ },
+ {
+  "address": "321 W 6th St, Austin, TX  78701, United States",
+  "id": "IBEBDBDE344E2C418",
+  "latitude": 30.2687117,
+  "longitude": -97.7462023,
+  "name": "Black Fox Coffee"
+ },
+ {
+  "address": "106 E 6th St, Suite 100, Austin, TX  78701, United States",
+  "id": "IC7C542618601A493",
+  "latitude": 30.2681961,
+  "longitude": -97.7425678,
+  "name": "Capital One Caf\u00e9"
+ },
+ {
+  "address": "1212 Chicon St, Unit 103, Austin, TX 78702, United States",
+  "id": "I53C93D85FAE75503",
+  "latitude": 30.2744358,
+  "longitude": -97.7202006,
+  "name": "Dear Diary Coffee"
+ },
+ {
+  "address": "1101 Springdale Rd, Austin, TX  78721, United States",
+  "id": "I70E62DD033F2075D",
+  "latitude": 30.2734599,
+  "longitude": -97.6901579,
+  "name": "Hometown Coffee"
+ },
+ {
+  "address": "607 W 3rd St, Unit 0110, Austin, TX  78701, United States",
+  "id": "I8F69FBEB4D08D220",
+  "latitude": 30.2668476,
+  "longitude": -97.7499098,
+  "name": "Intelligentsia"
+ },
+ {
+  "address": "318 E Fifth St, Austin, TX 78701, United States",
+  "id": "I2D67C4503476DB8B",
+  "latitude": 30.2664949,
+  "longitude": -97.7399587,
+  "name": "L\u00e0 V\u00ec"
+ },
+ {
+  "address": "222 West Ave, Unit 120, Austin, TX  78701, United States",
+  "id": "IFFABE2712F78F5DA",
+  "latitude": 30.2675821,
+  "longitude": -97.7520754,
+  "name": "Merit Coffee Co."
+ },
+ {
+  "address": "1115 E 11th St, Austin, TX  78702, United States",
+  "id": "I2E1A2ED9BEDC65B0",
+  "latitude": 30.2688028,
+  "longitude": -97.7287413,
+  "name": "Radio Rosewood"
+ },
+ {
+  "address": "500 W Martin Luther King Jr Blvd, Austin, TX  78701, United States",
+  "id": "I86D59D4DB752C3B",
+  "latitude": 30.2822936,
+  "longitude": -97.7434333,
+  "name": "Haraz Coffee House"
+ },
+ {
+  "address": "824A W 12th St\nAustin, TX 78701\nUnited States",
+  "id": "I1C3C1B9F06AD2E27",
+  "latitude": 30.276599,
+  "longitude": -97.7495563,
+  "name": "Idlewild Coffee"
+ },
+ {
+  "address": "1814 Harvey St, Austin, TX  78702, United States",
+  "id": "I832578363D13C39B",
+  "latitude": 30.2819249,
+  "longitude": -97.7056639,
+  "name": "Noble Joe Coffee Company"
+ },
+ {
+  "address": "1814 E Martin Luther King Jr Blvd, Austin, TX  78702, United States",
+  "id": "ID803DCCBB9CFFE4",
+  "latitude": 30.2798581,
+  "longitude": -97.7216718,
+  "name": "Sour Duck Market"
+ },
+ {
+  "address": "1100 Kingsbury St, Austin, TX  78703, United States",
+  "id": "I21000E3B0BFAEE5B",
+  "latitude": 30.2816856,
+  "longitude": -97.7523673,
+  "name": "Take Care Coffee"
+ },
+ {
+  "address": "2610 Manor Rd, Austin, TX  78722, United States",
+  "id": "IF44534A598B57358",
+  "latitude": 30.2853037,
+  "longitude": -97.7146072,
+  "name": "Civil Goat Coffee"
+ },
+ {
+  "address": "2401 Winsted Ln, Austin, TX  78703, United States",
+  "id": "I2DEF2AC3A9F84681",
+  "latitude": 30.2928029,
+  "longitude": -97.7601832,
+  "name": "Littlefield\u2019s Tacos + Coffee"
+ },
+ {
+  "address": "3016 Guadalupe St, Unit 175, Austin, TX  78705, United States",
+  "id": "ID7354A51591A0DFD",
+  "latitude": 30.2975061,
+  "longitude": -97.7416366,
+  "name": "CaPhe.in Coffee"
+ },
+ {
+  "address": "3701 Guadalupe St, Ste 106, Austin, TX  78705, United States",
+  "id": "ID903DC658CA5A522",
+  "latitude": 30.301904,
+  "longitude": -97.73809,
+  "name": "Lau Lau"
+ },
+ {
+  "address": "3908 Avenue B, Austin, TX  78751, United States",
+  "id": "IF3ADE83A2A7611C3",
+  "latitude": 30.3043682,
+  "longitude": -97.735582,
+  "name": "Terrible Love"
+ },
+ {
+  "address": "4207 Medical Pkwy, Austin, TX 78756, United States",
+  "id": "I1A18C00B0316AF44",
+  "latitude": 30.3116332,
+  "longitude": -97.7423059,
+  "name": "Maz\u00far Coffee"
+ },
+ {
+  "address": "221 W North Loop Blvd, Austin, TX 78751, United States",
+  "id": "I33EF56C142F4E37A",
+  "latitude": 30.3185674,
+  "longitude": -97.7244723,
+  "name": "Epoch Coffee"
+ },
+ {
+  "address": "5000 Burnet Rd, Austin, TX  78756, United States",
+  "id": "I273F03E87089EE2",
+  "latitude": 30.3211749,
+  "longitude": -97.7395624,
+  "name": "Neighbor Coffee & Friends"
+ },
+ {
+  "address": "109 Jacob Fontaine Ln, Unit 600, Austin, TX 78752, United States",
+  "id": "ICE15066F34B1A683",
+  "latitude": 30.3251683,
+  "longitude": -97.7148978,
+  "name": "Bennu Coffee Highland"
+ },
+ {
+  "address": "6401 Airport Blvd, Austin, TX  78752, United States",
+  "id": "IF50D0F1D040225BA",
+  "latitude": 30.327744,
+  "longitude": -97.715635,
+  "name": "Kyoko Coffee"
+ },
+ {
+  "address": "5353 Burnet Rd, Austin, TX  78756, United States",
+  "id": "I996AE6D14B7AEA7",
+  "latitude": 30.3276847,
+  "longitude": -97.7395856,
+  "name": "Monkey Nest Coffee"
+ },
+ {
+  "address": "6726 Burnet Rd, Austin, TX  78757, United States",
+  "id": "ID4CE2EBA9DACC080",
+  "latitude": 30.3437722,
+  "longitude": -97.7387866,
+  "name": "Cheri Coffee and Flowers"
+ },
+ {
+  "address": "7020 Easy Wind Dr, Ste 140, Austin, TX  78752, United States",
+  "id": "IBCF6E444DCE4CFDA",
+  "latitude": 30.338751,
+  "longitude": -97.7186552,
+  "name": "Trung Nguyen E Coffee"
+ },
+ {
+  "address": "8606 Research Blvd, Austin, TX  78758, United States",
+  "id": "I52D80CE73B1FCD82",
+  "latitude": 30.3621099,
+  "longitude": -97.7176376,
+  "name": "Mr. Brew Coffee"
+ }
+]

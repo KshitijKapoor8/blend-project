@@ -17,12 +17,12 @@ final class FeedImageLoader {
 /// Shared card chrome: rounded card inset inside a clear cell.
 class FeedCardCell: UITableViewCell {
     let card = UIView()
-    let avatar = AvatarLabel()
+    let avatar = FeedAvatarView()
     let headline = UILabel()
-    private let avatarPhoto = UIImageView()
-    private var avatarTask: Task<Void, Never>?
-    private var avatarRequest = UUID()
-    var avatarImageLoader: @MainActor (URL) async -> UIImage? = { await FeedImageLoader.shared.image(for: $0) }
+    var avatarImageLoader: @MainActor (URL) async -> UIImage? {
+        get { avatar.imageLoader }
+        set { avatar.imageLoader = newValue }
+    }
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -49,19 +49,6 @@ class FeedCardCell: UITableViewCell {
         avatar.widthAnchor.constraint(equalToConstant: 44).isActive = true
         avatar.heightAnchor.constraint(equalTo: avatar.widthAnchor).isActive = true
 
-        avatarPhoto.contentMode = .scaleAspectFill
-        avatarPhoto.isHidden = true
-        avatarPhoto.isAccessibilityElement = false
-        avatarPhoto.accessibilityIdentifier = "feedProfilePhoto"
-        avatarPhoto.translatesAutoresizingMaskIntoConstraints = false
-        avatar.addSubview(avatarPhoto)
-        NSLayoutConstraint.activate([
-            avatarPhoto.leadingAnchor.constraint(equalTo: avatar.leadingAnchor),
-            avatarPhoto.trailingAnchor.constraint(equalTo: avatar.trailingAnchor),
-            avatarPhoto.topAnchor.constraint(equalTo: avatar.topAnchor),
-            avatarPhoto.bottomAnchor.constraint(equalTo: avatar.bottomAnchor)
-        ])
-
         headline.numberOfLines = 0
         headline.adjustsFontForContentSizeCategory = true
         headline.textColor = .blendInk
@@ -71,31 +58,11 @@ class FeedCardCell: UITableViewCell {
 
     override func prepareForReuse() {
         super.prepareForReuse()
-        resetAvatar()
+        avatar.reset()
         avatar.text = nil
     }
 
-    private func resetAvatar() {
-        avatarRequest = UUID()
-        avatarTask?.cancel()
-        avatarTask = nil
-        avatarPhoto.image = nil
-        avatarPhoto.isHidden = true
-    }
-
-    func configureAvatar(_ profile: FriendProfile) {
-        resetAvatar()
-        avatar.text = profile.initials
-        guard let url = profile.photoURL else { return }
-        let request = avatarRequest
-        let load = avatarImageLoader
-        avatarTask = Task { [weak self] in
-            let image = await load(url)
-            guard !Task.isCancelled, let self, self.avatarRequest == request else { return }
-            self.avatarPhoto.image = image
-            self.avatarPhoto.isHidden = image == nil
-        }
-    }
+    func configureAvatar(_ profile: FriendProfile) { avatar.show(profile) }
 
     /// Pins a view inside the card with 16pt padding.
     func fill(with content: UIView) {
@@ -181,13 +148,15 @@ final class FeedReviewCell: FeedCardCell {
         like.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         like.addAction(UIAction { [weak self] _ in self?.onLike?() }, for: .touchUpInside)
         var replyStyle = likeStyle
+        replyStyle.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 0)
         replyStyle.image = UIImage(systemName: "bubble.left")
         replyStyle.title = "Comment"
         replies.configuration = replyStyle
         replies.accessibilityLabel = "Read or write comments"
         replies.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         replies.addAction(UIAction { [weak self] _ in self?.onComment?() }, for: .touchUpInside)
-        let engagement = UIStackView(arrangedSubviews: [like, replies, UIView()])
+        // Like on the left, Comment on the right.
+        let engagement = UIStackView(arrangedSubviews: [like, UIView(), replies])
         engagement.spacing = 12
 
         let stack = UIStackView(arrangedSubviews: [header, photo, chipRow, comment, engagement])
@@ -210,8 +179,7 @@ final class FeedReviewCell: FeedCardCell {
     func configure(with item: FeedItem, viewer: String?, likePending: Bool = false) {
         let rating = item.rating
         configureAvatar(item.author)
-        let verb = item.isRevisit ? (item.isOwn ? " are back at " : " is back at ") : " rated "
-        headline.attributedText = Self.headline(item.displayName, verb, rating.shopName)
+        headline.attributedText = Self.headline(item.displayName, " rated ", rating.shopName)
         age.text = FeedItem.shortAge(item.date)
 
         chips.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -265,7 +233,7 @@ final class FeedReviewCell: FeedCardCell {
     }
 }
 
-/// Compact card: "tried a new spot" or "is back at".
+/// Compact card for a revisit: "is back at".
 final class FeedActivityCell: FeedCardCell {
     static let identifier = "FeedActivity"
 
@@ -297,12 +265,15 @@ final class FeedActivityCell: FeedCardCell {
             button.configuration = config
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         }
+        // Same edges as the full card: heart flush left, Comment flush right.
+        like.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 8)
+        reply.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 0)
         reply.configuration?.image = UIImage(systemName: "bubble.left")
         reply.configuration?.title = "Comment"
         reply.accessibilityLabel = "Read or write comments"
         like.addAction(UIAction { [weak self] _ in self?.onLike?() }, for: .touchUpInside)
         reply.addAction(UIAction { [weak self] _ in self?.onComment?() }, for: .touchUpInside)
-        let engagement = UIStackView(arrangedSubviews: [like, reply, UIView()])
+        let engagement = UIStackView(arrangedSubviews: [like, UIView(), reply])
         engagement.spacing = 12
         let stack = UIStackView(arrangedSubviews: [row, engagement])
         stack.axis = .vertical
@@ -330,15 +301,9 @@ final class FeedActivityCell: FeedCardCell {
         like.accessibilityTraits = liked ? [.button, .selected] : .button
         let age = FeedItem.shortAge(item.date)
         configureAvatar(item.author)
-        switch item.kind {
-        case .newSpot(let number):
-            headline.attributedText = Self.headline(item.displayName, " tried a new spot: ", rating.shopName)
-            detail.text = "Shop #\(number) · \(age)"
-        case .revisit, .review:
-            headline.attributedText = Self.headline(item.displayName, item.isOwn ? " are back at " : " is back at ", rating.shopName)
-            let visit = rating.visitCount > 1 ? "Visit #\(rating.visitCount) · " : ""
-            detail.text = "\(visit)Rated \(String(format: "%.1f", rating.score)) · \(age)"
-        }
+        headline.attributedText = Self.headline(item.displayName, item.isOwn ? " are back at " : " is back at ", rating.shopName)
+        let visit = rating.visitCount > 1 ? "Visit #\(rating.visitCount) · " : ""
+        detail.text = "\(visit)Rated \(String(format: "%.1f", rating.score)) · \(age)"
     }
 }
 

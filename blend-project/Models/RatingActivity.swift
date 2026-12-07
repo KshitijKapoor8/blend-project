@@ -1,10 +1,11 @@
 import Foundation
 
-/// What posting a rating means for the Feed and Profile: a first rating of a shop, a revisit, or a plain edit.
+/// What posting a rating means for the Feed and Profile: a first rating of a shop, a revisit, or an edit.
 ///
 /// Stored on the rating document (`ratings/<uid>_<shopId>`):
-/// - `activity`: "new" or "revisit", the last thing posted to the Feed.
-/// - `postedAt`: when that was posted. The Feed sorts by it, so editing a rating doesn't repost it.
+/// - `activity`: "new", "revisit" or "edit", the last thing done to the rating. The Feed shows a revisit
+///   as a small "is back at" card and everything else (first rating, edit, older ratings) as a full rating card.
+/// - `postedAt`: when it was last posted (first rating or revisit). The Feed sorts by it, so an edit stays in place.
 /// - `ratingCount`: how many times the shop has been rated (the first rating plus each revisit).
 /// - `visitCount` (see `VisitCount`): also goes up by one on a revisit.
 enum RatingActivity {
@@ -13,6 +14,7 @@ enum RatingActivity {
     static let ratingCountField = "ratingCount"
     static let newRating = "new"
     static let revisit = "revisit"
+    static let edit = "edit"
 
     /// Counts to save when posting. `existing` is the rating as stored before this post (nil if none).
     /// Returns nil for a plain edit: no new visit, nothing reposted.
@@ -27,20 +29,9 @@ enum RatingActivity {
         max(1, (rating[ratingCountField] as? NSNumber)?.intValue ?? 1)
     }
 
-    /// True for a revisit, false for a first rating, nil for ratings saved before this was stored.
-    static func isRevisit(_ rating: [String: Any]) -> Bool? {
-        switch rating[activityField] as? String {
-        case revisit?: return true
-        case newRating?: return false
-        default: return nil
-        }
-    }
-
-    /// Preserve how a legacy post appeared before an edit changes its updatedAt timestamp.
-    static func preservedActivity(_ rating: [String: Any], createdAt: Date?, updatedAt: Date?) -> String {
-        if let marked = isRevisit(rating) { return marked ? revisit : newRating }
-        guard let updatedAt else { return newRating }
-        return updatedAt.timeIntervalSince(createdAt ?? updatedAt) > 60 ? revisit : newRating
+    /// True only when the last thing done was a revisit. First ratings, edits and older ratings are ratings.
+    static func isRevisit(_ rating: [String: Any]) -> Bool {
+        rating[activityField] as? String == revisit
     }
 
     /// Profile numbers: each rating document is one shop; ratings add up first ratings and revisits.
