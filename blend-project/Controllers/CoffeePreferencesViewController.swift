@@ -155,15 +155,7 @@ final class CoffeePreferencesViewController: UIViewController {
             sliders[key]?.value = Float(percent)
             sliders[key]?.accessibilityValue = "\(percent) percent of your fit score"
         }
-        let diff = 100 - total
-        if diff == 0 {
-            totalLabel.text = "Total: 100% ✓"
-            totalLabel.textColor = .blendEspresso
-        } else {
-            totalLabel.text = diff > 0 ? "Total: \(total)% — \(diff)% left to assign"
-                                       : "Total: \(total)% — \(-diff)% over"
-            totalLabel.textColor = .systemRed
-        }
+        totalLabel.text = "Total: \(total)%"
     }
 
     private func doneToolbar() -> UIToolbar {
@@ -217,7 +209,13 @@ final class CoffeePreferencesViewController: UIViewController {
     @objc private func savePreferences() {
         view.endEditing(true)   // commits and snaps any field being typed in
         guard total == 100, let prefs = selection else {
-            status.text = "Your priorities add up to \(total)%. Adjust them to reach exactly 100% before saving."
+            let alert = UIAlertController(
+                title: "Total must be 100%",
+                message: "Your priorities add up to \(total)%. Adjust them so they total exactly 100% before saving.",
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            present(alert, animated: true)
             return
         }
         persist(prefs)

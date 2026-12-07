@@ -11,6 +11,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
     @IBOutlet var ratingLabels: [UILabel]!
     @IBOutlet weak var titleLabel: UILabel!
     @IBOutlet weak var scoreLabel: UILabel!
+    /// Kept so the storyboard connection survives. It is hidden and replaced by `photoStrip`, which shows up to 3 photos.
     @IBOutlet weak var photoImageView: UIImageView!
     @IBOutlet weak var commentTextView: UITextView!
 
@@ -26,12 +27,27 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
 
     private let db = Firestore.firestore()
     private let storage = Storage.storage()
-    private var selectedPhoto: UIImage?
     private var loadedRatingUserID: String?
     private var isLoadingRating = false
     /// Shown only once an earlier rating of this shop has loaded.
     private let revisitRow = UIStackView()
     private let revisitSwitch = UISwitch()
+
+    // MARK: Photos
+
+    private static let maxPhotos = 3
+    private static let thumbnailSize: CGFloat = 84
+
+    /// A photo already saved on the rating (remote URL) or one just picked (not uploaded yet).
+    private enum PhotoItem {
+        case remote(String)
+        case local(UIImage)
+    }
+    private var photoItems: [PhotoItem] = []
+    /// The photo URLs stored on the rating when it was loaded, used to tell whether photos changed.
+    private var originalPhotoURLs: [String] = []
+    private let photoStrip = UIStackView()
+    private var remoteImageCache: [String: UIImage] = [:]
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -42,8 +58,111 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
         }
         updateScore()
         addRevisitRow()
+        setupPhotoStrip()
         setRatingFieldsEnabled(false)
         loadExistingRating()
+    }
+
+    /// Replaces the single photo preview with a row of up to 3 thumbnails, each with a remove button.
+    private func setupPhotoStrip() {
+        photoStrip.axis = .horizontal
+        photoStrip.spacing = 8
+        photoStrip.alignment = .center
+        photoStrip.isHidden = true
+        photoImageView.isHidden = true
+
+        if let parent = photoImageView.superview as? UIStackView,
+           let index = parent.arrangedSubviews.firstIndex(of: photoImageView) {
+            parent.insertArrangedSubview(photoStrip, at: index + 1)
+        } else if let parent = photoImageView.superview {
+            // Not inside a stack view: sit exactly where the old preview was.
+            photoStrip.translatesAutoresizingMaskIntoConstraints = false
+            parent.addSubview(photoStrip)
+            NSLayoutConstraint.activate([
+                photoStrip.topAnchor.constraint(equalTo: photoImageView.topAnchor),
+                photoStrip.bottomAnchor.constraint(equalTo: photoImageView.bottomAnchor),
+                photoStrip.leadingAnchor.constraint(equalTo: photoImageView.leadingAnchor),
+                photoStrip.trailingAnchor.constraint(equalTo: photoImageView.trailingAnchor)
+            ])
+        }
+    }
+
+    private func renderPhotos() {
+        photoStrip.arrangedSubviews.forEach {
+            photoStrip.removeArrangedSubview($0)
+            $0.removeFromSuperview()
+        }
+        for (index, item) in photoItems.enumerated() {
+            photoStrip.addArrangedSubview(thumbnail(for: item, index: index))
+        }
+        // Keeps thumbnails left-aligned and at a fixed size.
+        let spacer = UIView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        photoStrip.addArrangedSubview(spacer)
+        photoStrip.isHidden = photoItems.isEmpty
+    }
+
+    private func thumbnail(for item: PhotoItem, index: Int) -> UIView {
+        let size = Self.thumbnailSize
+        let container = UIView()
+        container.widthAnchor.constraint(equalToConstant: size).isActive = true
+        container.heightAnchor.constraint(equalToConstant: size).isActive = true
+
+        let imageView = UIImageView()
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+        imageView.contentMode = .scaleAspectFill
+        imageView.clipsToBounds = true
+        imageView.layer.cornerRadius = 10
+        imageView.backgroundColor = .blendLatte
+        imageView.isAccessibilityElement = true
+        imageView.accessibilityLabel = "Photo \(index + 1) of \(photoItems.count)"
+        container.addSubview(imageView)
+        NSLayoutConstraint.activate([
+            imageView.topAnchor.constraint(equalTo: container.topAnchor),
+            imageView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            imageView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            imageView.trailingAnchor.constraint(equalTo: container.trailingAnchor)
+        ])
+
+        switch item {
+        case .local(let image):
+            imageView.image = image
+        case .remote(let urlString):
+            if let cached = remoteImageCache[urlString] {
+                imageView.image = cached
+            } else if let url = URL(string: urlString) {
+                URLSession.shared.dataTask(with: url) { [weak self, weak imageView] data, _, _ in
+                    guard let data, let image = UIImage(data: data) else { return }
+                    DispatchQueue.main.async {
+                        self?.remoteImageCache[urlString] = image
+                        imageView?.image = image
+                    }
+                }.resume()
+            }
+        }
+
+        let remove = UIButton(type: .system)
+        remove.translatesAutoresizingMaskIntoConstraints = false
+        remove.setImage(UIImage(systemName: "xmark"), for: .normal)
+        remove.tintColor = .white
+        remove.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        remove.layer.cornerRadius = 14
+        remove.accessibilityLabel = "Remove photo \(index + 1)"
+        remove.addAction(UIAction { [weak self] _ in self?.removePhoto(at: index) }, for: .touchUpInside)
+        container.addSubview(remove)
+        NSLayoutConstraint.activate([
+            remove.widthAnchor.constraint(equalToConstant: 28),
+            remove.heightAnchor.constraint(equalToConstant: 28),
+            remove.topAnchor.constraint(equalTo: container.topAnchor, constant: 4),
+            remove.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -4)
+        ])
+        return container
+    }
+
+    private func removePhoto(at index: Int) {
+        guard photoItems.indices.contains(index) else { return }
+        photoItems.remove(at: index)
+        renderPhotos()
     }
 
     /// "Mark as a revisit" switch, placed above the comment field.
@@ -114,6 +233,20 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
                 ratingView.rating = categories[key] ?? 0
             }
             self.commentTextView.text = data?["comment"] as? String ?? ""
+
+            // Photos: newer ratings store a "photoURLs" array, older ones a single "photoURL".
+            let savedURLs = (data?["photoURLs"] as? [String])
+                ?? (data?["photoURL"] as? String).map { [$0] }
+                ?? []
+            self.originalPhotoURLs = savedURLs
+            // Keep anything picked before a retry finished; saved photos come first.
+            let pickedPhotos = self.photoItems.filter {
+                if case .local = $0 { return true }
+                return false
+            }
+            self.photoItems = Array((savedURLs.map { PhotoItem.remote($0) } + pickedPhotos).prefix(Self.maxPhotos))
+            self.renderPhotos()
+
             // Revisiting only makes sense once you've rated the shop before.
             self.revisitRow.isHidden = data == nil
             self.revisitSwitch.isOn = data != nil && self.startsAsRevisit
@@ -152,8 +285,15 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
     }
 
     @IBAction func addPhotoTapped(_ sender: Any) {
+        let remaining = Self.maxPhotos - photoItems.count
+        guard remaining > 0 else {
+            showMessage("Photo limit reached", "You can add up to \(Self.maxPhotos) photos. Remove one to add another.")
+            return
+        }
         var config = PHPickerConfiguration()
         config.filter = .images
+        config.selectionLimit = remaining
+        config.selection = .ordered
         let picker = PHPickerViewController(configuration: config)
         picker.delegate = self
         present(picker, animated: true)
@@ -161,14 +301,27 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
 
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         picker.dismiss(animated: true)
-        guard let provider = results.first?.itemProvider, provider.canLoadObject(ofClass: UIImage.self) else { return }
-        provider.loadObject(ofClass: UIImage.self) { [weak self] image, _ in
-            guard let image = image as? UIImage else { return }
-            DispatchQueue.main.async {
-                self?.selectedPhoto = image
-                self?.photoImageView.image = image
-                self?.photoImageView.isHidden = false
+        let providers = results.map(\.itemProvider).filter { $0.canLoadObject(ofClass: UIImage.self) }
+        guard !providers.isEmpty else { return }
+
+        var loaded = [UIImage?](repeating: nil, count: providers.count)
+        let group = DispatchGroup()
+        for (index, provider) in providers.enumerated() {
+            group.enter()
+            provider.loadObject(ofClass: UIImage.self) { image, _ in
+                // Write results on the main queue so the array is never mutated from two threads.
+                DispatchQueue.main.async {
+                    loaded[index] = image as? UIImage
+                    group.leave()
+                }
             }
+        }
+        group.notify(queue: .main) { [weak self] in
+            guard let self else { return }
+            let room = max(0, Self.maxPhotos - self.photoItems.count)
+            let newImages = loaded.compactMap { $0 }.prefix(room)
+            self.photoItems.append(contentsOf: newImages.map { PhotoItem.local($0) })
+            self.renderPhotos()
         }
     }
 
@@ -209,41 +362,77 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
             }
         }
 
-        guard let photo = selectedPhoto, let imageData = photo.jpegData(compressionQuality: 0.5) else {
-            saveRating(ratingRef, uid: uid, photoURL: nil, completion: finish)
+        let items = photoItems
+        let hasNewPhotos = items.contains {
+            if case .local = $0 { return true }
+            return false
+        }
+        let keptURLs: [String] = items.compactMap {
+            if case .remote(let url) = $0 { return url }
+            return nil
+        }
+
+        // Nothing changed about the photos: leave them untouched on the rating.
+        if !hasNewPhotos && keptURLs == originalPhotoURLs {
+            saveRating(ratingRef, uid: uid, photoURLs: nil, completion: finish)
+            return
+        }
+        // Only removals (or reordering of saved photos): no uploads needed.
+        if !hasNewPhotos {
+            saveRating(ratingRef, uid: uid, photoURLs: keptURLs, completion: finish)
             return
         }
 
-        print("[RateVC] Preparing to upload rating photo…")
-        let photoRef = storage.reference().child("rating_images/\(ratingRef.documentID).jpg")
-        print("[RateVC] Upload path:", photoRef.fullPath)
-        photoRef.putData(imageData, metadata: nil) { [weak self] _, error in
-            guard let self = self else { return }
-            if let error = error {
-                print("[RateVC] Upload error:", error.localizedDescription)
-                return finish(error)
-            }
-            print("[RateVC] Upload succeeded. Fetching downloadURL…")
-            photoRef.downloadURL { url, error in
-                if let error = error {
-                    // Likely a read permission issue. Log and proceed without photo instead of blocking the rating.
-                    print("[RateVC] downloadURL error:", error.localizedDescription)
-                    print("[RateVC] Proceeding to save rating without photoURL due to downloadURL failure.")
-                    self.saveRating(ratingRef, uid: uid, photoURL: nil, completion: finish)
-                    return
+        print("[RateVC] Preparing to upload \(items.count) rating photo(s)…")
+        var finalURLs = [String?](repeating: nil, count: items.count)
+        var uploadError: Error?
+        let group = DispatchGroup()
+
+        for (index, item) in items.enumerated() {
+            switch item {
+            case .remote(let url):
+                finalURLs[index] = url
+            case .local(let image):
+                guard let imageData = image.jpegData(compressionQuality: 0.5) else { continue }
+                group.enter()
+                // A unique name per upload so new photos never overwrite saved ones.
+                let photoRef = storage.reference().child("rating_images/\(ratingRef.documentID)_\(UUID().uuidString).jpg")
+                print("[RateVC] Upload path:", photoRef.fullPath)
+                photoRef.putData(imageData, metadata: nil) { _, error in
+                    if let error = error {
+                        print("[RateVC] Upload error:", error.localizedDescription)
+                        DispatchQueue.main.async {
+                            uploadError = uploadError ?? error
+                            group.leave()
+                        }
+                        return
+                    }
+                    photoRef.downloadURL { url, error in
+                        DispatchQueue.main.async {
+                            if let url = url {
+                                print("[RateVC] Got downloadURL:", url.absoluteString)
+                                finalURLs[index] = url.absoluteString
+                            } else {
+                                // Likely a read permission issue. Skip this photo instead of blocking the rating.
+                                print("[RateVC] downloadURL failed, skipping this photo:", error?.localizedDescription ?? "nil URL")
+                            }
+                            group.leave()
+                        }
+                    }
                 }
-                guard let url = url else {
-                    print("[RateVC] downloadURL returned nil URL; proceeding without photoURL.")
-                    self.saveRating(ratingRef, uid: uid, photoURL: nil, completion: finish)
-                    return
-                }
-                print("[RateVC] Got downloadURL:", url.absoluteString)
-                self.saveRating(ratingRef, uid: uid, photoURL: url.absoluteString, completion: finish)
             }
+        }
+
+        group.notify(queue: .main) { [weak self] in
+            if let uploadError {
+                return finish(uploadError)
+            }
+            self?.saveRating(ratingRef, uid: uid, photoURLs: finalURLs.compactMap { $0 }, completion: finish)
         }
     }
 
-    private func saveRating(_ ratingRef: DocumentReference, uid: String, photoURL: String?, completion: @escaping (Error?) -> Void) {
+    /// - Parameter photoURLs: The full list of photos for this rating, or nil to leave the saved photos as they are.
+    private func saveRating(_ ratingRef: DocumentReference, uid: String, photoURLs: [String]?, completion: @escaping (Error?) -> Void) {
         var categories: [String: Int] = [:]
         for ratingView in ratingViews where categoryKeys.indices.contains(ratingView.tag) {
             categories[categoryKeys[ratingView.tag]] = ratingView.rating
@@ -265,9 +454,12 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
            coordinate.latitude.isFinite, coordinate.longitude.isFinite {
             data["shopLocation"] = ["latitude": coordinate.latitude, "longitude": coordinate.longitude]
         }
-        // Only overwrite the photo when a new one was picked.
-        if let photoURL = photoURL {
-            data["photoURL"] = photoURL
+        // Only touch photos when they changed. "photoURL" keeps the first photo so existing Feed code still works.
+        if let photoURLs = photoURLs {
+            data["photoURLs"] = photoURLs
+            if let first = photoURLs.first {
+                data["photoURL"] = first
+            }
         }
 
         let userRef = db.collection("users").document(uid)
@@ -276,6 +468,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
         let submittedCategories = categories
         let submittedShopID = shopId
         let isRevisit = revisitSwitch.isOn
+        let removedAllPhotos = photoURLs?.isEmpty == true
         db.runTransaction({ transaction, errorPointer -> Any? in
             do {
                 let snapshot = try transaction.getDocument(ratingRef)
@@ -298,6 +491,10 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
                     }
                 }
                 if existing != nil {
+                    // The user removed every photo: clear the legacy single-photo field too.
+                    if removedAllPhotos {
+                        savedData["photoURL"] = FieldValue.delete()
+                    }
                     transaction.setData(savedData, forDocument: ratingRef, merge: true)
                 } else {
                     savedData["createdAt"] = FieldValue.serverTimestamp()
