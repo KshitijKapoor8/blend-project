@@ -206,10 +206,10 @@ their own thread from Profile → Your Ratings → Read or reply to comments.
 
 The **Blend** tab sits between Feed and Friends, keeping the existing palette
 and Venn artwork. Choose an accepted friend, then tap **Blend with …**.
-The app reads accepted-friend links and both rating histories from local cache
-only. Refresh Friends, Profile, and Feed through their existing flows to populate
-the cache. The two small coffee-preference records use Firestore's default source
-(refresh online, existing cache offline). No server function is used. These preference reads
+The app refreshes accepted-friend links and both rating histories online, using the
+existing cache when offline. Visiting Feed first is not required. Both rating histories
+load in parallel. The two small coffee-preference records use Firestore's default source
+(refresh online, existing cache offline). No server function is used. These reads
 and survey saves count toward ordinary Firestore usage; there is no new paid API/service.
 
 - Per-person fit scores call `BlendScore.weightedAverage` with that person's survey weights.
@@ -220,12 +220,14 @@ and survey saves count toward ordinary Firestore usage; there is no new paid API
   `100 × (1 − weighted absolute category difference / 5)`. No cosine similarity.
   The screen states how many shared cafés support it; no percentage is invented
   when there are no comparable shared ratings.
-- A café tried by just one person can be suggested only when both have at least
-  three usable café ratings. The other person's category estimate is the
-  observed score plus the difference in their usual category rating, clamped
-  to 0–5, then combined with the same weights. Estimates are explicitly labeled.
-- Recommendations come from the union of the two saved histories, not a global
-  café database. Ties use café IDs for stable order. No distances are invented.
+- A café tried only by the friend can be suggested as **New to you**. Its observed
+  category ratings are weighted by the viewer’s priorities; no minimum history is required.
+  With at least three usable ratings each, the existing history adjustment is applied:
+  observed category score plus the difference in usual category ratings, clamped to 0–5.
+  Predictions are labeled estimated and do not create reviews or affect taste match.
+- The model scores the union of both histories. The results page and share sheet show
+  only **Both rated** or **New to you**; viewer-only cafés are excluded. Neither-visited
+  cafés are never invented. Ties use café IDs for stable order. No distances are invented.
 - **Share this Blend** opens the system share sheet. It does not automatically
   send a message, create an invitation, or add a chat backend.
 
@@ -345,7 +347,8 @@ a failed/malformed read is not silently treated as a completed survey. Review do
 review score calculations, and community averages are unchanged.
 
 Each fit is the weighted average of that person's observed categories, or a clearly labeled
-history-based estimate when they have not rated the café. Pair score is the equal average of
+category-based estimate when they have not rated the café, optionally adjusted using
+both people’s rating histories when each has at least three usable ratings. Pair score is the equal average of
 the two fits. The taste-match label remains as requested; its percentage compares category
 ratings at shared cafés with the mean of both normalized priority vectors. Identical café
 ratings can therefore give 100% taste match while different priorities give different fit

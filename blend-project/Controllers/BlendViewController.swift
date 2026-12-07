@@ -67,7 +67,7 @@ final class BlendViewController: UIViewController, UITableViewDataSource, UITabl
             (self?.tabBarController as? MainTabBarController)?.openFriends()
         }, for: .touchUpInside)
         let note = UILabel()
-        note.text = "Uses saved ratings. Connect once to load both people’s coffee priorities."
+        note.text = "Find shared favorites and cafés that are new to you."
         note.font = .preferredFont(forTextStyle: .footnote)
         note.adjustsFontForContentSizeCategory = true
         note.numberOfLines = 0
@@ -122,7 +122,7 @@ final class BlendViewController: UIViewController, UITableViewDataSource, UITabl
             return
         }
         busy = true
-        status.text = "Loading saved friends…"
+        status.text = "Loading friends…"
         updateSelection()
         Task { [weak self] in
             guard let self else { return }
@@ -132,11 +132,11 @@ final class BlendViewController: UIViewController, UITableViewDataSource, UITabl
                 self.friends = friends
                 if !friends.contains(where: { $0.id == self.selected }) { self.selected = nil }
                 self.status.text = friends.isEmpty
-                    ? "No accepted friends saved here yet. Open Friends and refresh, then come back."
+                    ? "Add a friend to find cafés you could both enjoy."
                     : "Pick a friend to find cafés you could both enjoy."
             } catch {
                 guard self.request == id else { return }
-                self.status.text = "Couldn't read saved friends. Open Friends and refresh, then return."
+                self.status.text = "Couldn't load friends. Check your connection and try again."
             }
             guard self.request == id else { return }
             self.busy = false
@@ -169,7 +169,7 @@ final class BlendViewController: UIViewController, UITableViewDataSource, UITabl
                     BlendResultViewController(friend: friend, blend: blend), animated: true)
             } catch {
                 guard self.request == id else { return }
-                self.status.text = "Couldn't create this Blend. Connect to load both people's priorities and refresh your friends and ratings, then try again."
+                self.status.text = "Couldn't create this Blend. Check your connection and try again."
             }
             self.busy = false
             self.updateSelection()
