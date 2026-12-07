@@ -271,31 +271,47 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
         }
 
         let userRef = db.collection("users").document(uid)
-        ratingRef.getDocument(source: .server) { [weak self] snapshot, error in
-            guard let self = self else { return }
-            if let error = error { return completion(error) }
-
-            let batch = self.db.batch()
-            let existing = snapshot?.exists == true ? snapshot?.data() ?? [:] : nil
-            // A first rating or a revisit is posted to the Feed and counted; a plain edit is neither.
-            if let counts = RatingActivity.counts(existing: existing, isRevisit: self.revisitSwitch.isOn) {
-                data[VisitCount.field] = counts.visits
-                data[RatingActivity.ratingCountField] = counts.ratings
-                data[RatingActivity.activityField] = counts.activity
-                data[RatingActivity.postedAtField] = FieldValue.serverTimestamp()
+        // Capture the form before the transaction: retries must use the same submitted choices.
+        let submittedData = data
+        let submittedCategories = categories
+        let submittedShopID = shopId
+        let isRevisit = revisitSwitch.isOn
+        db.runTransaction({ transaction, errorPointer -> Any? in
+            do {
+                let snapshot = try transaction.getDocument(ratingRef)
+                let existing = snapshot.exists ? snapshot.data() ?? [:] : nil
+                let before = ShopService.countedRatings(in: existing)
+                try ShopService.add(ShopSummary.change(from: before, to: submittedCategories), for: submittedShopID, to: transaction)
+                var savedData = submittedData
+                if let counts = RatingActivity.counts(existing: existing, isRevisit: isRevisit) {
+                    savedData[VisitCount.field] = counts.visits
+                    savedData[RatingActivity.ratingCountField] = counts.ratings
+                    savedData[RatingActivity.activityField] = counts.activity
+                    savedData[RatingActivity.postedAtField] = FieldValue.serverTimestamp()
+                } else if let existing {
+                    // Freeze the old feed state before updatedAt changes, including pre-revisit records.
+                    let oldUpdated = existing["updatedAt"] as? Timestamp
+                    let oldCreated = existing["createdAt"] as? Timestamp
+                    if RatingActivity.isRevisit(existing) == nil {
+                        savedData[RatingActivity.activityField] = RatingActivity.preservedActivity(
+                            existing, createdAt: oldCreated?.dateValue(), updatedAt: oldUpdated?.dateValue())
+                    }
+                    if existing[RatingActivity.postedAtField] as? Timestamp == nil {
+                        savedData[RatingActivity.postedAtField] = oldUpdated ?? oldCreated ?? Timestamp(date: Date())
+                    }
+                }
+                if existing != nil {
+                    transaction.setData(savedData, forDocument: ratingRef, merge: true)
+                } else {
+                    savedData["createdAt"] = FieldValue.serverTimestamp()
+                    transaction.setData(savedData, forDocument: ratingRef)
+                    transaction.setData(["shopsVisitedCount": FieldValue.increment(Int64(1))], forDocument: userRef, merge: true)
+                }
+                return nil
+            } catch {
+                errorPointer?.pointee = error as NSError
+                return nil
             }
-            if existing != nil {
-                batch.setData(data, forDocument: ratingRef, merge: true)
-            } else {
-                // First rating of this shop counts as a new shop visited.
-                data["createdAt"] = FieldValue.serverTimestamp()
-                batch.setData(data, forDocument: ratingRef)
-                batch.setData(["shopsVisitedCount": FieldValue.increment(Int64(1))], forDocument: userRef, merge: true)
-            }
-            // Keep the shop's totals in step with this rating.
-            let before = ShopService.countedRatings(in: snapshot?.data())
-            ShopService.add(ShopSummary.change(from: before, to: categories), for: self.shopId, to: batch)
-            batch.commit(completion: completion)
-        }
+        }, completion: { _, error in completion(error) })
     }
 }

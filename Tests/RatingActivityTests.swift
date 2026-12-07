@@ -18,6 +18,13 @@ struct RatingActivityTests {
         assert(RatingActivity.isRevisit(["activity": "new"]) == false)
         assert(RatingActivity.isRevisit([:]) == nil)
 
+        let firstDate = Date(timeIntervalSince1970: 1_700_000_000)
+        assert(RatingActivity.preservedActivity([:], createdAt: firstDate, updatedAt: firstDate) == "new")
+        assert(RatingActivity.preservedActivity([:], createdAt: firstDate, updatedAt: firstDate.addingTimeInterval(120)) == "revisit")
+        assert(RatingActivity.preservedActivity(["activity": "new"], createdAt: firstDate, updatedAt: firstDate.addingTimeInterval(120)) == "new")
+        assert(RatingActivity.preservedActivity([:], createdAt: nil, updatedAt: firstDate) == "new")
+        assert(RatingActivity.preservedActivity([:], createdAt: nil, updatedAt: nil) == "new")
+
         let totals = RatingActivity.profileTotals([["ratingCount": 3], [:], ["ratingCount": 0]])
         assert(totals.shops == 3 && totals.ratings == 5, "3 shops; 3 + 1 + 1 ratings")
         assert(RatingActivity.profileTotals([]) == (0, 0))

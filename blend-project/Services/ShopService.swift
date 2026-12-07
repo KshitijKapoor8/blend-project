@@ -95,19 +95,32 @@ final class ShopService {
         }
     }
 
-    /// Adds the totals change to a batch. The rules require it whenever a counted rating is created, changed or deleted.
+    /// The rules require matching totals whenever a counted rating changes.
     static func add(_ change: ShopSummary.Change, for shopId: String, to batch: WriteBatch) {
         guard !change.isEmpty else { return }
-        func increments(_ values: [String: Int]) -> [String: Any] {
+        batch.setData(increments(for: change), forDocument: Firestore.firestore().collection("shops").document(shopId), merge: true)
+    }
+
+    /// Read before any writes in the transaction so retries preserve all community contributions.
+    static func add(_ change: ShopSummary.Change, for shopId: String, to transaction: Transaction) throws {
+        guard !change.isEmpty else { return }
+        let reference = Firestore.firestore().collection("shops").document(shopId)
+        let data = try transaction.getDocument(reference).data() ?? [:]
+        let current = ShopSummary(count: (data["count"] as? NSNumber)?.intValue ?? 0,
+                                  sums: data["sums"] as? [String: Int] ?? [:],
+                                  counts: data["counts"] as? [String: Int] ?? [:])
+        let next = current.applying(change)
+        transaction.setData(["count": next.count, "sums": next.sums, "counts": next.counts], forDocument: reference)
+    }
+
+    private static func increments(for change: ShopSummary.Change) -> [String: Any] {
+        func categories(_ values: [String: Int]) -> [String: Any] {
             Dictionary(uniqueKeysWithValues: ShopSummary.categories.map {
                 ($0, FieldValue.increment(Int64(values[$0] ?? 0)))
             })
         }
-        batch.setData([
-            "count": FieldValue.increment(Int64(change.count)),
-            "sums": increments(change.sums),
-            "counts": increments(change.counts)
-        ], forDocument: Firestore.firestore().collection("shops").document(shopId), merge: true)
+        return ["count": FieldValue.increment(Int64(change.count)),
+                "sums": categories(change.sums), "counts": categories(change.counts)]
     }
 
     /// A rating's category scores if it's included in its shop's totals.
