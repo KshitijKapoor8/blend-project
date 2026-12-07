@@ -63,7 +63,7 @@ xcrun swiftc -target arm64-apple-macos26.0 -module-cache-path /tmp/blend-test-mo
   blend-project/Models/CafeSearch.swift blend-project/Models/CafeSearchTile.swift Tests/CafeSearchTests.swift -o /tmp/blend-search-tests
 /tmp/blend-search-tests
 xcrun swiftc -target arm64-apple-macos26.0 -module-cache-path /tmp/blend-test-module-cache \
-  blend-project/Models/FeedItem.swift blend-project/Models/FriendConnection.swift Tests/FeedItemTests.swift -o /tmp/blend-feed-tests
+  blend-project/Models/{BlendScore,VisitCount,RatingActivity,FeedItem,FriendConnection}.swift Tests/FeedItemTests.swift -o /tmp/blend-feed-tests
 /tmp/blend-feed-tests
 ```
 
@@ -106,7 +106,9 @@ xcrun swiftc blend-project/Models/BlendScore.swift Tests/BlendScoreTests.swift -
   The count is `visitCount` on your rating, so deleting the rating resets it. **Log visit** adds a visit quietly, without posting to the Feed.
 - **I'm back** opens the Rate screen with **Mark as a revisit** already on; **Edit rating** opens it with the switch off. On: the visit count and your Ratings count go up by one, and
   friends see "is back at" in their Feed. Off: it's an edit. Your scores change, but the Feed post keeps its place and
-  no visit is added. The rating stores `activity` ("new" or "revisit"), `postedAt` (the Feed sorts by it), and
+  no visit is added. Older reviews keep their previous feed date and activity on their first edit, too.
+  Saves read and update the rating and community totals in a transaction, so concurrent quiet visits/revisits retry without losing counts.
+  The rating stores `activity` ("new" or "revisit"), `postedAt` (the Feed sorts by it), and
   `ratingCount`. Ratings saved before this count as one rating, and the Feed falls back to the old "rated again later" check for them.
 - **Profile** counts **Shops** (one per rating) and **Ratings** (first ratings plus revisits) from your ratings, and
   lists **Shops you've visited** with each shop's visit count.

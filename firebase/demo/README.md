@@ -95,3 +95,7 @@ All changes stay on `demo-realistic-cafe-data` until explicitly approved for mer
 ## Profile consistency correction
 
 The existing Profile storyboard contained fixed sample averages (including Atmosphere 4.6 and Product 4.5). The controller now replaces that sample card with the shared rating summary component, calculated from the signed-in user’s saved category ratings. Blanks are excluded from category counts, invalid ratings are skipped, and empty/error states show a message. Deleting a rating triggers the existing reload and recalculates the card. The hosted walkthrough checks Aarav’s actual seeded averages: Coffee & drinks 3.7 and Atmosphere 3.9.
+
+## Revisit regression verification
+
+For the hosted `Tests/RevisitPersistenceViewTests.swift` check, run `node prepare-revisit-regression.mjs` after seeding. It creates three clearly scoped temporary ratings for the local Aarav account. The test exercises the actual Rate screen against those records: legacy first-post edits, legacy revisit edits, repeated edits, revisit counts and community totals. It skips outside the local showcase configuration. Run `node prepare-revisit-regression.mjs --cleanup` afterward, then `npm run verify` to confirm the original 94-rating presentation fixture is intact.

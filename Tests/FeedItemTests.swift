@@ -49,6 +49,13 @@ struct FeedItemTests {
         assert(explicit.first { $0.rating.id == "marked" }?.kind == .revisit)
         let back = explicit.first { $0.rating.id == "backReview" }
         assert(back?.kind == .review && back?.isRevisit == true, "Revisit with a comment is a full card that says it's a revisit")
+        // Editing a legacy review freezes its old posting time and activity first.
+        let legacy = rating("legacy-edit", by: "p", created: 90_000, comment: "Original note")
+        var legacyEdit = rating("legacy-edit", by: "p", created: 90_000, updated: 5, comment: "Fixed a typo")
+        legacyEdit.postedAt = legacy.updatedAt
+        legacyEdit.isRevisit = RatingActivity.preservedActivity([:], createdAt: legacy.createdAt, updatedAt: legacy.updatedAt) == "revisit"
+        let preserved = FeedItem.build(from: [legacyEdit], authors: authors)[0]
+        assert(preserved.date == legacy.updatedAt && !preserved.isRevisit, "Legacy edits keep the old post in place without announcing a revisit")
         assert(FeedItem.build(from: ratings, authors: [:]).isEmpty)
 
         let mixed = FeedItem.build(from: ratings, authors: authors, user: "p")

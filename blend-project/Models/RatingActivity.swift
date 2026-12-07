@@ -36,6 +36,13 @@ enum RatingActivity {
         }
     }
 
+    /// Preserve how a legacy post appeared before an edit changes its updatedAt timestamp.
+    static func preservedActivity(_ rating: [String: Any], createdAt: Date?, updatedAt: Date?) -> String {
+        if let marked = isRevisit(rating) { return marked ? revisit : newRating }
+        guard let updatedAt else { return newRating }
+        return updatedAt.timeIntervalSince(createdAt ?? updatedAt) > 60 ? revisit : newRating
+    }
+
     /// Profile numbers: each rating document is one shop; ratings add up first ratings and revisits.
     static func profileTotals(_ ratings: [[String: Any]]) -> (shops: Int, ratings: Int) {
         (ratings.count, ratings.reduce(0) { $0 + ratingsGiven($1) })
