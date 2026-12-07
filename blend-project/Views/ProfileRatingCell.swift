@@ -15,6 +15,7 @@ final class ProfileRatingCell: UICollectionViewCell {
     private let menuButton = UIButton(type: .system)
     private var photoTask: Task<Void, Never>?
     private var onOpen: (() -> Void)?
+    private var onEdit: (() -> Void)?
     private var onDelete: (() -> Void)?
 
     override init(frame: CGRect) {
@@ -109,6 +110,7 @@ final class ProfileRatingCell: UICollectionViewCell {
         ])
         menuButton.menu = UIMenu(children: [
             UIAction(title: "View rating", image: UIImage(systemName: "text.alignleft")) { [weak self] _ in self?.onOpen?() },
+            UIAction(title: "Edit rating", image: UIImage(systemName: "pencil")) { [weak self] _ in self?.onEdit?() },
             UIAction(title: "Delete rating", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
                 self?.onDelete?()
             }
@@ -130,8 +132,10 @@ final class ProfileRatingCell: UICollectionViewCell {
         photo.image = nil
     }
 
-    func show(_ rating: [String: Any], updatedAt: Date?, onOpen: @escaping () -> Void, onDelete: @escaping () -> Void) {
+    func show(_ rating: [String: Any], updatedAt: Date?, onOpen: @escaping () -> Void,
+              onEdit: @escaping () -> Void, onDelete: @escaping () -> Void) {
         self.onOpen = onOpen
+        self.onEdit = onEdit
         self.onDelete = onDelete
         let shop = rating["shopName"] as? String ?? "Unknown shop"
         name.text = shop
@@ -168,7 +172,10 @@ final class ProfileRatingCell: UICollectionViewCell {
         accessibilityLabel = "Your rating for \(shop)" + (url == nil ? "" : ", with photo")
         accessibilityValue = ([score.text, date.text].compactMap { $0 } + spoken + (written.isEmpty ? [] : [written]))
             .joined(separator: ", ")
-        accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Delete rating") { [weak self] _ in
+        accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Edit rating") { [weak self] _ in
+            self?.onEdit?()
+            return true
+        }, UIAccessibilityCustomAction(name: "Delete rating") { [weak self] _ in
             self?.onDelete?()
             return true
         }]

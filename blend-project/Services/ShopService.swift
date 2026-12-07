@@ -30,6 +30,26 @@ final class ShopService {
         )
     }
 
+    /// Totals for a handful of shops at once, for Discover. Uses the local cache when it can;
+    /// a shop that can't be read is left out rather than failing the rest.
+    func summaries(for shopIds: [String]) async -> [String: ShopSummary] {
+        let db = self.db
+        return await withTaskGroup(of: (String, ShopSummary?).self) { group in
+            for id in Set(shopIds) where !id.isEmpty {
+                group.addTask {
+                    guard let snapshot = try? await db.collection("shops").document(id).getDocument() else { return (id, nil) }
+                    let data = snapshot.data() ?? [:]
+                    return (id, ShopSummary(count: (data["count"] as? NSNumber)?.intValue ?? 0,
+                                            sums: data["sums"] as? [String: Int] ?? [:],
+                                            counts: data["counts"] as? [String: Int] ?? [:]))
+                }
+            }
+            var result: [String: ShopSummary] = [:]
+            for await (id, summary) in group { if let summary { result[id] = summary } }
+            return result
+        }
+    }
+
     /// Totals and photos from accepted friends only, from one read of their ratings of this shop.
     func friendsRatings(for shopId: String, user: String) async throws -> FriendsRatings {
         do {

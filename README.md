@@ -26,7 +26,7 @@ We did not have any significant deviations for beta
 
 ## Beta: Feed
 
-- **Feed:** The Feed tab lists your own and your accepted friends' ratings, newest first. A rating (a first rating or an edit) is always a full "rated" card with the overall score, the three highest category scores, and any photo and comment. A revisit is always one line, "is back at", with the visit number and score, even if it has a comment or photo. The button in the top right opens Friends. Pull to refresh.
+- **Feed:** The Feed tab lists your own and your accepted friends' ratings, newest first. A rating (a first rating or an edit) is always a full "rated" card with the overall score, the three highest category scores, and any photo and comment. A revisit or logged visit is always one line, "is back at", with a small "Nth visit" box and the score, even if it has a comment or photo. The button in the top right opens Friends. Pull to refresh.
 - **Likes:** Tap the heart on a review or activity card to like or unlike it. Each rating stores a `likedBy` list of user IDs, and the count is the number of unique IDs. Friends can add or remove only their own ID, and liking doesn't move the post in the feed.
 - **Unique usernames:** Sign-up now claims `usernames/{lowercased username}` together with the profile, because the rules don't allow searching other people's profiles. Usernames are 1–30 letters, numbers, or underscores. Accounts created earlier register their username the next time they log in.
 
@@ -102,16 +102,20 @@ xcrun swiftc blend-project/Models/BlendScore.swift Tests/BlendScoreTests.swift -
   deleted. The friend list is remembered for five minutes. Friends' averages read only their ratings of this café.
 - Older ratings from you and your friends are added to what you see right away. Ratings from older versions join the totals when their owner opens Profile or that café's page in this version.
 - **Not rated yet:** only **Rate this café** shows.
-- **Rated:** your scores, how many times you've been there, **I'm back**, **Edit rating**, and **Log visit**. The first rating counts as visit 1.
-  The count is `visitCount` on your rating, so deleting the rating resets it. **Log visit** adds a visit quietly, without posting to the Feed.
-- **I'm back** opens the Rate screen with **Mark as a revisit** already on; **Edit rating** opens it with the switch off. On: the visit count and your Ratings count go up by one, and
-  friends see "is back at" in their Feed. Off: it's an edit. Your scores change, but the Feed post keeps its place and
-  no visit is added, and the post becomes a full rating card. Older ratings keep their previous feed date on their first edit, too.
-  Saves read and update the rating and community totals in a transaction, so concurrent quiet visits/revisits retry without losing counts.
-  The rating stores `activity` ("new", "revisit" or "edit"), `postedAt` (the Feed sorts by it), and
-  `ratingCount`. Ratings saved before this count as one rating and show as rating cards.
+- **Rated:** your scores, how many times you've been there, **Edit rating**, and **Log visit**. The first rating counts as visit 1.
+  The count is `visitCount` on your rating, so deleting the rating resets it. Your own review page (open a shop from
+  Profile) has the same two buttons.
+- **Log visit** adds one visit without changing your scores and posts it to the Feed: friends see "is back at" with a
+  small "2nd visit" (3rd, 4th, …) box. It sets `activity` to "revisit" and `postedAt` to now, and leaves `updatedAt`
+  and your Ratings count alone. It runs in a transaction that refuses if there's no rating (`VisitLogService`).
+- **Edit rating** opens the Rate screen. With **Mark as a revisit** off it's an edit: your scores change, the Feed post
+  keeps its place, no visit is added, and the post becomes a full rating card. Older ratings keep their previous feed
+  date on their first edit, too. With the switch on, the visit count and your Ratings count go up by one, and it posts
+  "is back at". Saves read and update the rating and community totals in a transaction, so concurrent saves retry
+  without losing counts. The rating stores `activity` ("new", "revisit" or "edit"), `postedAt` (the Feed sorts by it),
+  and `ratingCount`. Ratings saved before this count as one rating and show as rating cards.
 - **A first visit is always a rating:** the Rate screen needs at least one star, and the Firestore rules refuse
-  a new rating without one. **Log visit** and **I'm back** only appear once you've rated the café.
+  a new rating without one. **Log visit** only appears once you've rated the café.
 - **Profile** counts **Shops** (one per rating) and **Ratings** (first ratings plus revisits) from your ratings, and
   lists **Shops you've visited** with each shop's visit count.
 
@@ -135,12 +139,12 @@ continue to use MapKit and system apps. No third-party places API key is require
 
 ## Opening saved ratings
 
-Tap a café card under **Your Ratings** in Profile to open the full saved review:
-overall score, all five category scores, the complete comment, update date, and
-the photo if it is already cached on this device. The page receives the rating
-snapshot Profile already loaded; opening it starts no additional Firestore read
-or image download. Cards show your photo, or category bars if there is none. Photos
-download as their cards scroll into view. Tap **…** on a card to view or delete it.
+Profile shows **Your taste** first, then **Shops you've visited**. Tap a café card to open the full
+saved review: overall score, the five category scores, the comment, and the photo if it is already cached
+on this device, each in its own box. The page receives the rating snapshot Profile already loaded; opening it
+starts no additional Firestore read or image download. Cards show your photo, or category bars if there is
+none. Photos download as their cards scroll into view. Tap **…** on a card to view, edit, or delete it;
+**Edit rating** is also on the review page, which reloads that one rating when you come back.
 
 ## Friend profiles
 
@@ -154,6 +158,32 @@ this version. **Publish the updated `firebase/firestore.rules` first**; until th
 ```sh
 xcrun swiftc -parse-as-library blend-project/Models/TasteProfile.swift Tests/TasteProfileTests.swift -o /tmp/blend-taste-tests
 /tmp/blend-taste-tests
+```
+
+## Discover home and taste picks
+
+Discover opens on a short home screen: the location chip, a search bar, **Picked for your taste**,
+and **Near you**. To stay quick it looks only at the closest cafés: one Apple Maps nearby request
+(with a text-search fallback if that returns nothing), then the community totals (`shops/{id}`) for
+the nearest 10, read in parallel and from cache when possible. Near you lists the 3 closest with their
+community score. Up to 4 street-level Look Around pictures are requested for the cards on screen; cafés
+without Apple imagery keep the cup placeholder. The search bar and **See all** under Near you open the full
+list/map below. Pull to refresh reloads.
+
+The pick (`TastePicker` in `Models/TastePick.swift`) scores each of those cafés by weighting its community
+category averages with your **Coffee preferences** (or the default weights if you haven't set any):
+`fit = BlendScore.weightedAverage(category averages, your weights)`. To keep one glowing review from winning,
+the fit is pulled toward an average café: `(fit × ratings + 3.5 × 2) / (ratings + 2)`. Match % is
+`fit / 5`. Cafés you've already rated go after new ones; ties go to the closer café. "Because you value …" names
+the category you weigh most among those the café rates 4+ in. **See all** lists every scored café.
+
+After sign-up or login, anyone without saved preferences sees the preferences survey once per session
+("Skip for now" closes it). Saving updates Discover's picks right away.
+
+```sh
+xcrun swiftc -target arm64-apple-macos26.0 -module-cache-path /tmp/blend-filter-modules \
+  blend-project/Models/{CafeSearch,BlendScore,ShopSummary,TastePick}.swift Tests/TastePickTests.swift \
+  -o /tmp/blend-pick-tests && /tmp/blend-pick-tests
 ```
 
 ## Discover map filters

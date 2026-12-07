@@ -29,6 +29,31 @@ final class MainTabBarController: UITabBarController {
         }.withRenderingMode(.alwaysTemplate)
     }
 
+    private var checkedPreferences = false
+
+    /// A new tab bar is made on every sign-up and login. Ask for coffee preferences then,
+    /// until they're saved; "Skip for now" only skips this session.
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !checkedPreferences, let uid = Auth.auth().currentUser?.uid else { return }
+        checkedPreferences = true
+        if UserDefaults.standard.bool(forKey: "coffeePreferencesSaved-\(uid)") { return }
+        Task { [weak self] in
+            let saved: CoffeePreferences?
+            do {
+                saved = try await CoffeePreferenceService().load(user: uid)
+            } catch {
+                return // Offline or unreadable: don't risk asking someone who already answered.
+            }
+            guard saved == nil, let self, Auth.auth().currentUser?.uid == uid,
+                  self.presentedViewController == nil else { return }
+            let survey = BlendNavigationController(rootViewController: CoffeePreferencesViewController(onboarding: true))
+            survey.setNavigationBarHidden(true, animated: false)
+            survey.modalPresentationStyle = .fullScreen
+            self.present(survey, animated: true)
+        }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         if let uid = Auth.auth().currentUser?.uid {

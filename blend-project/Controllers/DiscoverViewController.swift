@@ -1,613 +1,559 @@
-import MapKit
-import UIKit
 import FirebaseAuth
 import FirebaseFirestore
+import MapKit
+import UIKit
 
-final class DiscoverViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate {
-    private let locationButton = UIButton(type: .system)
-    private let searchBar = UISearchBar()
-    private let statusLabel = UILabel()
-    private let tableView = UITableView(frame: .zero, style: .plain)
-    private let resultMode = UISegmentedControl(items: ["List", "Map"])
-    private let map = CafeMapView(frame: .zero)
-    private let recenterButton = UIButton(type: .system)
-    private let retryButton = UIButton(type: .system)
-    private let visitFilterButton = UIButton(type: .system)
-    private let clearFiltersButton = UIButton(type: .system)
-    private let filterNote = UILabel()
-    private var visitFilter = CafeVisitFilter.all
-    private var ratedShopIDs = Set<String>()
-    private var ratingsRequestID = UUID()
-    private var isSearching = false
-    private var searchError: String?
-    private let service = CafeSearchService()
-    private var area: CafeSearchArea?
-    private var cafes: [NearbyCafe] = []
-    private var task: Task<Void, Never>?
-    private var pager: CafePager?
-    private var isLoadingMore = false
-    private var loadMoreFailed = false
-    /// One swipe loads at most one page.
-    private var canLoadFromSwipe = false
-    private let listMoreButton = UIButton(type: .system)
-    private let mapMoreButton = UIButton(type: .system)
-    private var requestID = UUID()
+/// Discover home: one café picked for your coffee preferences and a few of the closest cafés.
+/// It looks only at the nearest handful of cafés (one Apple Maps request, a few rating totals),
+/// so it opens quickly. The search bar and "See all" open the full list and map.
+final class DiscoverViewController: UIViewController {
+    /// How many of the closest cafés are scored for the pick, and how many are listed under Near you.
+    static let scoredCount = 10
+    static let nearCount = 3
 
     private let db = Firestore.firestore()
-    private var profileRadiusMiles: Double?
+    private let searchService = CafeSearchService()
+    private let shopService = ShopService()
+    private var area: CafeSearchArea?
+    private var cafes: [NearbyCafe] = []
+    private var summaries: [String: ShopSummary] = [:]
+    private var picks: [TastePick] = []
+    private var hasPreferences = false
+    private var requestID = UUID()
+    private var loadTask: Task<Void, Never>?
+    private var loading = false
+    private var failed = false
 
-    private let everywhereButton = UIButton(type: .system)
-    /// Results of a search beyond the chosen radius. Nil while showing nearby cafés.
-    private var everywhere: [NearbyCafe]?
-    private var everywhereTask: Task<Void, Never>?
-    private let everywhereService = CafeSearchService()
-    private var isSearchingEverywhere = false
-    private var everywhereFailed = false
-
-    private var query: String {
-        (searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var visibleCafes: [NearbyCafe] {
-        // Results from everywhere already match the text.
-        CafeResultFilter.apply(
-            everywhere ?? cafes, query: everywhere == nil ? query : "", visit: visitFilter,
-            ratedShopIDs: ratedShopIDs)
-    }
+    private let locationButton = UIButton(type: .system)
+    private let pickContainer = UIStackView()
+    private let preferencesButton = UIButton(type: .system)
+    private let pickSeeAll = UIButton(type: .system)
+    private let nearContainer = UIStackView()
+    private let nearSection = UIStackView()
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .blendCream
-        let titleLabel = UILabel()
-        titleLabel.text = "Discover"
-        titleLabel.font = .systemFont(ofSize: 30, weight: .bold)
-        titleLabel.textColor = .blendInk
-        titleLabel.accessibilityTraits = .header
-        locationButton.setImage(UIImage(systemName: "mappin.and.ellipse"), for: .normal)
-        locationButton.tintColor = .blendEspresso
-        locationButton.titleLabel?.font = .preferredFont(forTextStyle: .subheadline)
-        locationButton.titleLabel?.numberOfLines = 2
+
+        let title = UILabel()
+        title.text = "Discover"
+        title.font = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: .systemFont(ofSize: 34, weight: .bold))
+        title.adjustsFontForContentSizeCategory = true
+        title.textColor = .blendInk
+        title.accessibilityTraits = .header
+        title.setContentHuggingPriority(.required, for: .horizontal)
+        title.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        var chip = UIButton.Configuration.plain()
+        chip.image = UIImage(systemName: "mappin.and.ellipse",
+                             withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold))
+        chip.imagePadding = 6
+        chip.baseForegroundColor = .blendInk
+        chip.titleLineBreakMode = .byTruncatingTail
+        chip.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
+        chip.background.backgroundColor = .blendCard
+        chip.background.strokeColor = .blendLine
+        chip.background.strokeWidth = 1
+        chip.background.cornerRadius = 10
+        locationButton.configuration = chip
         locationButton.accessibilityIdentifier = "locationAndRadius"
         locationButton.addTarget(self, action: #selector(editLocation), for: .touchUpInside)
-        locationButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        let header = UIStackView(arrangedSubviews: [titleLabel, locationButton])
-        header.axis = .horizontal
+        locationButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let header = UIStackView(arrangedSubviews: [title, UIView(), locationButton])
         header.alignment = .center
-        titleLabel.setContentHuggingPriority(.required, for: .horizontal)
-        titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        header.spacing = 8
-        searchBar.placeholder = "Café name, address, or city"
-        searchBar.searchBarStyle = .minimal
-        searchBar.delegate = self
-        searchBar.accessibilityIdentifier = "coffeeShopSearch"
-        statusLabel.numberOfLines = 0
-        statusLabel.font = .preferredFont(forTextStyle: .footnote)
-        statusLabel.adjustsFontForContentSizeCategory = true
-        // Keep secondary map controls compact; the main search field still follows full text scaling.
-        statusLabel.maximumContentSizeCategory = .extraExtraExtraLarge
-        statusLabel.textColor = .blendMuted
-        statusLabel.accessibilityTraits = .updatesFrequently
-        retryButton.setTitle("Try again", for: .normal)
-        retryButton.tintColor = .blendEspresso
-        retryButton.addTarget(self, action: #selector(loadCafes), for: .touchUpInside)
-        retryButton.isHidden = true
-        var searchStyle = UIButton.Configuration.filled()
-        searchStyle.image = UIImage(systemName: "arrow.right")
-        searchStyle.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
-        searchStyle.baseBackgroundColor = .blendEspresso
-        searchStyle.baseForegroundColor = .white
-        searchStyle.cornerStyle = .medium
-        everywhereButton.configuration = searchStyle
-        everywhereButton.maximumContentSizeCategory = .extraExtraExtraLarge
-        everywhereButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
-        everywhereButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        everywhereButton.accessibilityIdentifier = "searchEverywhere"
-        everywhereButton.addTarget(self, action: #selector(searchEverywhere), for: .touchUpInside)
-        everywhereButton.isHidden = true
-        resultMode.selectedSegmentIndex = 0
-        resultMode.accessibilityLabel = "Coffee shop results view"
-        resultMode.accessibilityIdentifier = "cafeResultMode"
-        resultMode.addTarget(self, action: #selector(changeResultMode), for: .valueChanged)
-        resultMode.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        visitFilterButton.showsMenuAsPrimaryAction = true
-        visitFilterButton.accessibilityIdentifier = "cafeVisitFilter"
-        visitFilterButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        updateFilterMenu()
-        filterNote.text = "Based on ratings saved on this device. Other ratings or visits may be missing."
-        filterNote.font = .preferredFont(forTextStyle: .footnote)
-        filterNote.adjustsFontForContentSizeCategory = true
-        filterNote.textColor = .blendMuted
-        filterNote.numberOfLines = 0
-        filterNote.isHidden = true
-        clearFiltersButton.setTitle("Clear", for: .normal)
-        clearFiltersButton.accessibilityLabel = "Clear café filters"
-        clearFiltersButton.titleLabel?.font = .preferredFont(forTextStyle: .subheadline)
-        clearFiltersButton.titleLabel?.adjustsFontForContentSizeCategory = true
-        clearFiltersButton.maximumContentSizeCategory = .extraExtraExtraLarge
-        clearFiltersButton.accessibilityIdentifier = "clearCafeFilters"
-        clearFiltersButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        clearFiltersButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        clearFiltersButton.setContentHuggingPriority(.required, for: .horizontal)
-        clearFiltersButton.addTarget(self, action: #selector(clearFilters), for: .touchUpInside)
-        clearFiltersButton.isEnabled = false
-        visitFilterButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        visitFilterButton.setContentHuggingPriority(.required, for: .horizontal)
-        let countRow = UIStackView(arrangedSubviews: [statusLabel, clearFiltersButton, visitFilterButton])
-        countRow.spacing = 8
-        countRow.alignment = .center
-        // Map actions float over the map instead of taking two full rows above it.
-        var recenterStyle = UIButton.Configuration.filled()
-        recenterStyle.image = UIImage(systemName: "scope")
-        recenterStyle.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 20)
-        recenterStyle.baseBackgroundColor = .blendCard
-        recenterStyle.baseForegroundColor = .blendEspresso
-        recenterStyle.cornerStyle = .medium
-        recenterButton.configuration = recenterStyle
-        recenterButton.maximumContentSizeCategory = .extraExtraExtraLarge
-        recenterButton.accessibilityLabel = "Recenter search area"
-        recenterButton.accessibilityIdentifier = "recenterCafeMap"
-        recenterButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
-        recenterButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        recenterButton.addTarget(self, action: #selector(recenterMap), for: .touchUpInside)
-        map.cornerRadius = 10
-        map.clipsToBounds = true
-        map.accessibilityIdentifier = "coffeeShopMap"
-        map.onShowCafe = { [weak self] cafe in self?.showDetails(for: cafe) }
-        map.onShowCafeChoices = { [weak self] cafes in self?.chooseCafe(cafes) }
-        for button in [listMoreButton, mapMoreButton] {
-            button.tintColor = .blendEspresso
-            button.addTarget(self, action: #selector(loadMoreCafes), for: .touchUpInside)
-        }
-        listMoreButton.accessibilityIdentifier = "loadMoreCafes"
-        listMoreButton.frame = CGRect(x: 0, y: 0, width: 0, height: 56)
-        var moreStyle = UIButton.Configuration.filled()
-        moreStyle.image = UIImage(systemName: "arrow.down.circle")
-        moreStyle.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18)
-        moreStyle.imagePadding = 6
-        moreStyle.baseBackgroundColor = .blendEspresso
-        moreStyle.baseForegroundColor = .white
-        moreStyle.cornerStyle = .capsule
-        mapMoreButton.configuration = moreStyle
-        mapMoreButton.maximumContentSizeCategory = .extraExtraExtraLarge
-        mapMoreButton.accessibilityIdentifier = "loadMoreMapCafes"
-        mapMoreButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        mapMoreButton.isHidden = true
-        for button in [recenterButton, mapMoreButton] {
-            button.translatesAutoresizingMaskIntoConstraints = false
-            map.addSubview(button)
-        }
-        NSLayoutConstraint.activate([
-            recenterButton.topAnchor.constraint(equalTo: map.topAnchor, constant: 12),
-            recenterButton.leadingAnchor.constraint(equalTo: map.leadingAnchor, constant: 12),
-            mapMoreButton.leadingAnchor.constraint(equalTo: map.leadingAnchor, constant: 12),
-            // Leave the bottom-right zoom controls and Apple's attribution visible.
-            mapMoreButton.trailingAnchor.constraint(lessThanOrEqualTo: map.trailingAnchor, constant: -76),
-            mapMoreButton.bottomAnchor.constraint(equalTo: map.bottomAnchor, constant: -32),
-        ])
-        let results = UIView()
-        for child in [tableView, map] {
-            child.translatesAutoresizingMaskIntoConstraints = false
-            results.addSubview(child)
-            NSLayoutConstraint.activate([
-                child.topAnchor.constraint(equalTo: results.topAnchor),
-                child.bottomAnchor.constraint(equalTo: results.bottomAnchor),
-                child.leadingAnchor.constraint(equalTo: results.leadingAnchor),
-                child.trailingAnchor.constraint(equalTo: results.trailingAnchor),
-            ])
-        }
-        // The arrow sits in the search row; List / Map takes the full row beneath it.
-        let searchRow = UIStackView(arrangedSubviews: [searchBar, everywhereButton])
-        searchRow.spacing = 4
-        searchRow.alignment = .center
-        let stack = UIStackView(arrangedSubviews: [
-            header, searchRow, resultMode, countRow, filterNote, retryButton, results,
-        ])
+        header.spacing = 12
+
+        var searchStyle = UIButton.Configuration.plain()
+        searchStyle.title = "Search coffee shops"
+        searchStyle.image = UIImage(systemName: "magnifyingglass",
+                                    withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium))
+        searchStyle.imagePadding = 10
+        searchStyle.baseForegroundColor = .blendMuted
+        searchStyle.contentInsets = NSDirectionalEdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14)
+        searchStyle.background.backgroundColor = .blendCard
+        searchStyle.background.strokeColor = .blendLine
+        searchStyle.background.strokeWidth = 1
+        searchStyle.background.cornerRadius = 10
+        let search = UIButton(configuration: searchStyle)
+        search.contentHorizontalAlignment = .leading
+        search.accessibilityLabel = "Search coffee shops"
+        search.accessibilityIdentifier = "coffeeShopSearch"
+        search.addAction(UIAction { [weak self] _ in
+            self?.navigationController?.pushViewController(CafeSearchViewController(focusSearch: true), animated: true)
+        }, for: .touchUpInside)
+
+        pickContainer.axis = .vertical
+        pickContainer.spacing = 10
+        var prefsStyle = UIButton.Configuration.tinted()
+        prefsStyle.title = "Set your coffee preferences for better picks"
+        prefsStyle.image = UIImage(systemName: "slider.horizontal.3")
+        prefsStyle.imagePadding = 8
+        prefsStyle.baseBackgroundColor = .blendLatte
+        prefsStyle.baseForegroundColor = .blendEspresso
+        prefsStyle.cornerStyle = .large
+        preferencesButton.configuration = prefsStyle
+        preferencesButton.isHidden = true
+        preferencesButton.addAction(UIAction { [weak self] _ in
+            self?.navigationController?.pushViewController(CoffeePreferencesViewController(), animated: true)
+        }, for: .touchUpInside)
+        pickSeeAll.addAction(UIAction { [weak self] _ in self?.showAllPicks() }, for: .touchUpInside)
+        let pickSection = section("Picked for your taste", seeAll: pickSeeAll, content: [pickContainer, preferencesButton])
+
+        nearContainer.axis = .vertical
+        nearContainer.spacing = 10
+        let nearSeeAll = UIButton(type: .system)
+        nearSeeAll.addAction(UIAction { [weak self] _ in
+            self?.navigationController?.pushViewController(CafeSearchViewController(), animated: true)
+        }, for: .touchUpInside)
+        let near = section("Near you", seeAll: nearSeeAll, content: [nearContainer])
+        nearSection.addArrangedSubview(near)
+
+        let stack = UIStackView(arrangedSubviews: [header, search, pickSection, nearSection])
         stack.axis = .vertical
-        stack.spacing = 8
-        stack.setCustomSpacing(0, after: header)
+        stack.spacing = 22
+        stack.setCustomSpacing(16, after: header)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
+        let scroll = UIScrollView()
+        scroll.alwaysBounceVertical = true
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self, weak scroll] _ in
+            self?.loadCafes()
+            scroll?.refreshControl?.endRefreshing()
+        })
+        scroll.addSubview(stack)
+        view.addSubview(scroll)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            stack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 16),
+            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
+            stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -16),
+            stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -32),
         ])
-        tableView.backgroundColor = .clear
-        tableView.dataSource = self
-        tableView.delegate = self
-        tableView.rowHeight = UITableView.automaticDimension
-        tableView.estimatedRowHeight = 80
-        tableView.keyboardDismissMode = .onDrag
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Cafe")
-        restoreArea()
-        fetchProfileRadiusIfNeeded()
+
+        NotificationCenter.default.addObserver(self, selector: #selector(preferencesChanged),
+                                               name: .coffeePreferencesChanged, object: nil)
+        area = CafeSearchArea.saved()
         updateLocationButton()
-        changeResultMode()
-        if let area {
-            map.setArea(area)
-            loadCafes()
-        } else {
-            showNoAreaState()
-        }
+        loadCafes()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        loadCachedRatings()
+        // The full list can change the location; a rating can change which cafés are new to you.
+        let saved = CafeSearchArea.saved()
+        if let saved, !saved.matches(area) {
+            area = saved
+            updateLocationButton()
+            loadCafes()
+        } else if !cafes.isEmpty {
+            rerank()
+        }
     }
 
-    private func loadCachedRatings() {
-        let request = UUID()
-        ratingsRequestID = request
-        ratedShopIDs = []
-        visitFilterButton.isEnabled = false
-        updateResults()
-        guard let uid = Auth.auth().currentUser?.uid else {
-            visitFilter = .all
-            updateFilterMenu()
-            updateResults()
+    // MARK: - Loading
+
+    @objc private func preferencesChanged() { rerank() }
+
+    private func loadCafes() {
+        loadTask?.cancel()
+        searchService.cancel()
+        guard let area else {
+            cafes = []
+            picks = []
+            render()
             return
         }
-        // Never fall back to the server for these optional filters.
-        db.collection("ratings").whereField("userId", isEqualTo: uid).getDocuments(source: .cache) { [weak self] snapshot, error in
-            guard let self, self.ratingsRequestID == request, Auth.auth().currentUser?.uid == uid else { return }
-            guard let snapshot, error == nil else {
-                self.visitFilter = .all
-                self.updateFilterMenu()
-                self.visitFilterButton.accessibilityHint = "Saved ratings are unavailable on this device"
-                self.updateResults()
-                return
+        let id = UUID()
+        requestID = id
+        loading = true
+        failed = false
+        render()
+        loadTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                // One nearby request is enough for the closest few; fall back to a text search if it's empty.
+                let nearby = try? await self.searchService.items(center: area.coordinate, radius: area.radiusMeters)
+                var found = NearbyCafe.filtered(nearby ?? [], in: area)
+                if found.isEmpty {
+                    found = NearbyCafe.filtered(try await self.searchService.items(in: CafeSearchTile.covering(area).rect), in: area)
+                }
+                let closest = Array(found.prefix(Self.scoredCount))
+                let summaries = await self.shopService.summaries(for: closest.map { CafeIdentity.shopID(for: $0.mapItem) })
+                guard !Task.isCancelled, self.requestID == id else { return }
+                self.cafes = closest
+                self.summaries = summaries
+                self.loading = false
+                self.rerank()
+            } catch {
+                guard !Task.isCancelled, self.requestID == id else { return }
+                self.loading = false
+                self.failed = true
+                self.render()
             }
-            self.visitFilterButton.accessibilityHint = "Filters using ratings saved on this device"
-            self.ratedShopIDs = Set(snapshot.documents.compactMap {
-                guard $0.data()["userId"] as? String == uid else { return nil }
-                return $0.data()["shopId"] as? String
-            })
-            self.visitFilterButton.isEnabled = true
-            self.updateResults()
         }
     }
 
-    private func updateFilterMenu() {
-        visitFilterButton.setTitle(visitFilter.title + " ▾", for: .normal)
-        visitFilterButton.accessibilityLabel = "Rating filter: " + visitFilter.menuTitle
-        visitFilterButton.menu = UIMenu(children: CafeVisitFilter.allCases.map { filter in
-            UIAction(title: filter.menuTitle, state: filter == visitFilter ? .on : .off) { [weak self] _ in
-                guard let self else { return }
-                self.visitFilter = filter
-                self.updateFilterMenu()
-                self.updateResults()
+    /// Scores the loaded cafés again with your latest preferences and ratings. No café search.
+    private func rerank() {
+        let id = requestID
+        Task { [weak self] in
+            guard let self else { return }
+            var weights = BlendScore.defaultWeights
+            var custom = false
+            var rated = Set<String>()
+            if let uid = Auth.auth().currentUser?.uid {
+                if let saved = try? await CoffeePreferenceService().load(user: uid) {
+                    weights = saved.weights
+                    custom = true
+                } else if UserDefaults.standard.bool(forKey: "coffeePreferencesSaved-\(uid)") {
+                    custom = true // Saved, just unreadable offline: don't nag. Defaults score until it loads.
+                }
+                rated = await self.ratedShopIDs(uid)
             }
+            guard self.requestID == id else { return }
+            self.hasPreferences = custom
+            self.picks = TastePicker.rank(self.cafes, shopID: { CafeIdentity.shopID(for: $0.mapItem) },
+                                          summaries: self.summaries, weights: weights, ratedByYou: rated)
+            self.render()
+        }
+    }
+
+    /// Cafés you've rated, from ratings already on this device.
+    private func ratedShopIDs(_ uid: String) async -> Set<String> {
+        guard let snapshot = try? await db.collection("ratings").whereField("userId", isEqualTo: uid)
+            .getDocuments(source: .cache) else { return [] }
+        return Set(snapshot.documents.compactMap {
+            $0.data()["userId"] as? String == uid ? $0.data()["shopId"] as? String : nil
         })
-        filterNote.isHidden = visitFilter == .all
     }
 
-    @objc private func clearFilters() {
-        searchBar.text = ""
-        leaveEverywhere()
-        visitFilter = .all
-        updateFilterMenu()
-        view.endEditing(true)
-        updateResults()
-    }
+    // MARK: - Rendering
 
-    private func chooseCafe(_ cafes: [NearbyCafe]) {
-        let alert = UIAlertController(title: "Cafés at this location", message: "Choose a café to see its page.",
-                                      preferredStyle: .actionSheet)
-        for cafe in cafes {
-            alert.addAction(UIAlertAction(title: cafe.mapItem.name ?? "Coffee shop", style: .default) { [weak self] _ in
-                self?.showDetails(for: cafe)
-            })
+    private func render() {
+        pickContainer.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        nearContainer.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        pickSeeAll.isHidden = picks.count < 2
+        preferencesButton.isHidden = hasPreferences || area == nil || picks.isEmpty
+        nearSection.isHidden = area == nil
+
+        guard area != nil else {
+            pickContainer.addArrangedSubview(message(
+                "Choose a location to see cafés picked for your taste.", action: "Choose location",
+                handler: { [weak self] in self?.editLocation() }))
+            return
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.popoverPresentationController?.sourceView = map
-        alert.popoverPresentationController?.sourceRect = CGRect(x: map.bounds.midX, y: map.bounds.midY, width: 1, height: 1)
-        present(alert, animated: true)
+        if loading {
+            pickContainer.addArrangedSubview(message("Finding coffee shops near you…", spinner: true))
+            for _ in 0..<Self.nearCount { nearContainer.addArrangedSubview(placeholderRow()) }
+            return
+        }
+        if failed {
+            pickContainer.addArrangedSubview(message("Couldn't load coffee shops. Check your connection.",
+                                                     action: "Try again", handler: { [weak self] in self?.loadCafes() }))
+            nearSection.isHidden = true
+            return
+        }
+        if let pick = picks.first {
+            pickContainer.addArrangedSubview(pickCard(pick))
+        } else if cafes.isEmpty {
+            pickContainer.addArrangedSubview(message("No coffee shops found here. Try another location or a larger radius.",
+                                                     action: "Change location", handler: { [weak self] in self?.editLocation() }))
+        } else {
+            pickContainer.addArrangedSubview(message(
+                "Nobody has rated the cafés closest to you yet. Rate one you've been to and picks will start showing up."))
+        }
+        nearSection.isHidden = cafes.isEmpty
+        for cafe in cafes.prefix(Self.nearCount) {
+            nearContainer.addArrangedSubview(nearRow(cafe))
+        }
     }
+
+    private func pickCard(_ pick: TastePick) -> UIView {
+        let card = TapCard { [weak self] in self?.showDetails(pick.cafe) }
+
+        let photo = UIImageView()
+        photo.backgroundColor = .blendPlaceholder
+        photo.contentMode = .scaleAspectFill
+        photo.clipsToBounds = true
+        photo.heightAnchor.constraint(equalToConstant: 130).isActive = true
+        let cup = UIImageView(image: UIImage(systemName: "cup.and.saucer.fill",
+                                             withConfiguration: UIImage.SymbolConfiguration(pointSize: 30)))
+        cup.tintColor = .blendMuted.withAlphaComponent(0.5)
+        cup.translatesAutoresizingMaskIntoConstraints = false
+        photo.addSubview(cup)
+        let badge = PaddedLabel()
+        badge.horizontalPadding = 10
+        badge.verticalPadding = 6
+        badge.text = "\(pick.matchPercent)% match"
+        badge.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .bold))
+        badge.adjustsFontForContentSizeCategory = true
+        badge.textColor = .white
+        badge.backgroundColor = .blendEspresso
+        badge.layer.cornerRadius = 6
+        badge.clipsToBounds = true
+        badge.translatesAutoresizingMaskIntoConstraints = false
+        photo.addSubview(badge)
+        NSLayoutConstraint.activate([
+            cup.centerXAnchor.constraint(equalTo: photo.centerXAnchor),
+            cup.centerYAnchor.constraint(equalTo: photo.centerYAnchor),
+            badge.topAnchor.constraint(equalTo: photo.topAnchor, constant: 12),
+            badge.leadingAnchor.constraint(equalTo: photo.leadingAnchor, constant: 12),
+        ])
+        loadSnapshot(for: pick.cafe, into: photo, hiding: cup, size: CGSize(width: 600, height: 260))
+
+        let name = label(pick.cafe.mapItem.name ?? "Coffee shop", size: 22, weight: .bold, color: .blendInk)
+        name.numberOfLines = 2
+        var details = [place(of: pick.cafe), pick.cafe.distanceText].compactMap { $0 }
+        if let key = pick.reasonKey, let title = CoffeePreferences.titles[key] {
+            details.append("because you value \(title.lowercased())")
+        }
+        let detail = label(details.joined(separator: " · "), size: 13, weight: .regular, color: .blendMuted)
+        detail.numberOfLines = 2
+        let text = UIStackView(arrangedSubviews: [name, detail])
+        text.axis = .vertical
+        text.spacing = 4
+        let score = scoreLabel(pick.fit, size: 18)
+        let row = UIStackView(arrangedSubviews: [text, score])
+        row.alignment = .center
+        row.spacing = 12
+        row.isLayoutMarginsRelativeArrangement = true
+        row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 14, leading: 16, bottom: 16, trailing: 16)
+
+        let stack = UIStackView(arrangedSubviews: [photo, row])
+        stack.axis = .vertical
+        card.embed(stack)
+        card.accessibilityIdentifier = "tastePick"
+        card.accessibilityLabel = "\(pick.cafe.mapItem.name ?? "Coffee shop"), \(pick.matchPercent) percent match"
+        card.accessibilityValue = (details + [String(format: "%.1f stars for you", pick.fit)]).joined(separator: ", ")
+        return card
+    }
+
+    private func nearRow(_ cafe: NearbyCafe) -> UIView {
+        let card = TapCard { [weak self] in self?.showDetails(cafe) }
+        let thumb = UIImageView()
+        thumb.backgroundColor = .blendPlaceholder
+        thumb.contentMode = .scaleAspectFill
+        thumb.clipsToBounds = true
+        thumb.layer.cornerRadius = 8
+        thumb.layer.cornerCurve = .continuous
+        NSLayoutConstraint.activate([thumb.widthAnchor.constraint(equalToConstant: 64),
+                                     thumb.heightAnchor.constraint(equalToConstant: 64)])
+        let cup = UIImageView(image: UIImage(systemName: "cup.and.saucer.fill"))
+        cup.tintColor = .blendMuted.withAlphaComponent(0.5)
+        cup.translatesAutoresizingMaskIntoConstraints = false
+        thumb.addSubview(cup)
+        NSLayoutConstraint.activate([cup.centerXAnchor.constraint(equalTo: thumb.centerXAnchor),
+                                     cup.centerYAnchor.constraint(equalTo: thumb.centerYAnchor)])
+        loadSnapshot(for: cafe, into: thumb, hiding: cup, size: CGSize(width: 160, height: 160))
+
+        let name = label(cafe.mapItem.name ?? "Coffee shop", size: 17, weight: .bold, color: .blendInk)
+        name.numberOfLines = 2
+        let detailText = [cafe.distanceText, place(of: cafe)].compactMap { $0 }.joined(separator: " · ")
+        let detail = label(detailText, size: 13, weight: .regular, color: .blendMuted)
+        let text = UIStackView(arrangedSubviews: [name, detail])
+        text.axis = .vertical
+        text.spacing = 3
+        let community = summaries[CafeIdentity.shopID(for: cafe.mapItem)]
+        let score: UILabel
+        if let value = community?.weightedScore, community?.count ?? 0 > 0 {
+            score = scoreLabel(value, size: 16)
+        } else {
+            score = label("New", size: 13, weight: .semibold, color: .blendMuted)
+        }
+        score.setContentCompressionResistancePriority(.required, for: .horizontal)
+        score.setContentHuggingPriority(.required, for: .horizontal)
+        let row = UIStackView(arrangedSubviews: [thumb, text, score])
+        row.alignment = .center
+        row.spacing = 14
+        row.isLayoutMarginsRelativeArrangement = true
+        row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 16)
+        card.embed(row)
+        card.accessibilityLabel = cafe.mapItem.name ?? "Coffee shop"
+        card.accessibilityValue = [detailText, community?.weightedScore.map { String(format: "%.1f stars", $0) } ?? "Not rated yet"]
+            .joined(separator: ", ")
+        return card
+    }
+
+    private func placeholderRow() -> UIView {
+        let box = UIView()
+        box.backgroundColor = .blendCard
+        box.cornerRadius = 12
+        box.borderWidth = 1
+        box.borderColor = .blendLine
+        box.heightAnchor.constraint(equalToConstant: 88).isActive = true
+        box.isAccessibilityElement = false
+        return box
+    }
+
+    private func message(_ text: String, spinner: Bool = false, action: String? = nil,
+                         handler: (() -> Void)? = nil) -> UIView {
+        let body = label(text, size: 15, weight: .regular, color: .blendMuted)
+        body.numberOfLines = 0
+        body.textAlignment = .center
+        let stack = UIStackView(arrangedSubviews: [body])
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 12
+        if spinner {
+            let indicator = UIActivityIndicatorView(style: .medium)
+            indicator.startAnimating()
+            stack.insertArrangedSubview(indicator, at: 0)
+        }
+        if let action, let handler {
+            var style = UIButton.Configuration.filled()
+            style.title = action
+            style.baseBackgroundColor = .blendEspresso
+            style.baseForegroundColor = .white
+            style.cornerStyle = .large
+            stack.addArrangedSubview(UIButton(configuration: style, primaryAction: UIAction { _ in handler() }))
+        }
+        stack.isLayoutMarginsRelativeArrangement = true
+        stack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 28, leading: 20, bottom: 28, trailing: 20)
+        let box = UIView()
+        box.backgroundColor = .blendCard
+        box.cornerRadius = 12
+        box.borderWidth = 1
+        box.borderColor = .blendLine
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: box.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: box.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: box.trailingAnchor),
+        ])
+        return box
+    }
+
+    private func section(_ title: String, seeAll: UIButton, content: [UIView]) -> UIStackView {
+        let heading = label(title, size: 19, weight: .bold, color: .blendInk)
+        heading.accessibilityTraits = .header
+        var style = UIButton.Configuration.plain()
+        style.title = "See all"
+        style.baseForegroundColor = .blendInk
+        style.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 0)
+        style.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer {
+            var attributes = $0
+            attributes.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .medium))
+            return attributes
+        }
+        seeAll.configuration = style
+        seeAll.accessibilityLabel = "See all, \(title)"
+        seeAll.setContentHuggingPriority(.required, for: .horizontal)
+        let row = UIStackView(arrangedSubviews: [heading, seeAll])
+        row.alignment = .center
+        let stack = UIStackView(arrangedSubviews: [row] + content)
+        stack.axis = .vertical
+        stack.spacing = 10
+        return stack
+    }
+
+    private func scoreLabel(_ value: Double, size: CGFloat) -> UILabel {
+        let text = NSMutableAttributedString(string: "★ ", attributes: [
+            .font: UIFont.systemFont(ofSize: size * 0.8, weight: .semibold), .foregroundColor: UIColor.blendMuted,
+        ])
+        text.append(NSAttributedString(string: String(format: "%.1f", value), attributes: [
+            .font: UIFont.systemFont(ofSize: size, weight: .bold), .foregroundColor: UIColor.blendInk,
+        ]))
+        let label = UILabel()
+        label.attributedText = text
+        label.setContentCompressionResistancePriority(.required, for: .horizontal)
+        label.setContentHuggingPriority(.required, for: .horizontal)
+        return label
+    }
+
+    private func label(_ text: String, size: CGFloat, weight: UIFont.Weight, color: UIColor) -> UILabel {
+        let label = UILabel()
+        label.text = text
+        label.font = UIFontMetrics.default.scaledFont(for: .systemFont(ofSize: size, weight: weight))
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = color
+        return label
+    }
+
+    /// The street (or city) shown beside the distance.
+    private func place(of cafe: NearbyCafe) -> String? {
+        let street = cafe.mapItem.address?.shortAddress?.split(separator: ",").first.map(String.init)
+        return street ?? cafe.mapItem.addressRepresentations?.cityName
+    }
+
+    private func loadSnapshot(for cafe: NearbyCafe, into imageView: UIImageView, hiding placeholder: UIView, size: CGSize) {
+        Task { [weak imageView, weak placeholder] in
+            guard let image = await CafeSnapshotLoader.shared.image(for: cafe, size: size) else { return }
+            imageView?.image = image
+            placeholder?.isHidden = true
+        }
+    }
+
+    private func updateLocationButton() {
+        let title = area?.summary ?? "Choose location"
+        locationButton.configuration?.attributedTitle = AttributedString(title, attributes: AttributeContainer([
+            .font: UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 14, weight: .semibold)),
+        ]))
+        locationButton.accessibilityLabel = "Location: \(title)"
+    }
+
+    // MARK: - Navigation
 
     @objc private func editLocation() {
-        view.endEditing(true)
         let picker = LocationPickerViewController(area: area)
         picker.onSelect = { [weak self] area in
             guard let self else { return }
-            self.searchBar.text = ""
-            self.leaveEverywhere()
+            area.save()
             self.area = area
-            self.saveArea(area)
             self.updateLocationButton()
-            self.changeResultMode()
-            self.map.setArea(area)
             self.loadCafes()
         }
         present(UINavigationController(rootViewController: picker), animated: true)
     }
 
-    private func updateLocationButton() {
-        let title = area?.name ?? "Choose location"
-        locationButton.setTitle(" " + title, for: .normal)
-        locationButton.accessibilityLabel = "Location: \(title)"
-    }
-
-    /// Status text shown before the user has picked a location.
-    private func showNoAreaState() {
-        if let radius = profileRadiusMiles {
-            statusLabel.text = "Choose a location to discover coffee shops within \(radius.formatted()) miles."
-        } else {
-            statusLabel.text = "Choose a location to discover nearby coffee shops."
-        }
-    }
-
-    @objc private func changeResultMode() {
-        view.endEditing(true)
-        let showMap = resultMode.selectedSegmentIndex == 1 && (area != nil || everywhere != nil)
-        tableView.isHidden = showMap
-        map.isHidden = !showMap
-        recenterButton.isHidden = !showMap
-        updateMoreButtons()
-        if showMap {
-            view.layoutIfNeeded()
-            frameMap()
-        }
-    }
-
-    @objc private func recenterMap() { frameMap() }
-
-    private func frameMap() {
-        if everywhere != nil { map.frame(visibleCafes) } else { map.recenter(animated: false) }
-    }
-
-    /// Looks past the chosen radius, in any city or state.
-    @objc private func searchEverywhere() {
-        let text = query
-        guard !text.isEmpty else { return }
-        view.endEditing(true)
-        leaveEverywhere()
-        isSearchingEverywhere = true
-        updateResults()
-        let origin = area?.coordinate
-        everywhereTask = Task { [weak self] in
-            guard let self else { return }
-            let results = try? await self.everywhereService.cafes(matching: text, origin: origin)
-            guard !Task.isCancelled else { return }
-            self.isSearchingEverywhere = false
-            self.everywhere = results
-            self.everywhereFailed = results == nil
-            self.updateResults()
-            self.changeResultMode()
-        }
-    }
-
-    /// Goes back to cafés near the chosen location.
-    private func leaveEverywhere() {
-        everywhereTask?.cancel()
-        everywhereService.cancel()
-        isSearchingEverywhere = false
-        everywhereFailed = false
-        guard everywhere != nil else { return }
-        everywhere = nil
-        let showMap = resultMode.selectedSegmentIndex == 1 && area != nil
-        tableView.isHidden = showMap
-        map.isHidden = !showMap
-        recenterButton.isHidden = !showMap
-        if showMap { map.recenter(animated: false) }
-    }
-
-    @objc private func loadCafes() {
-        guard let area else { return }
-        task?.cancel()
-        service.cancel()
-        let pager = CafePager(area: area, service: service)
-        self.pager = pager
-        isLoadingMore = false
-        loadMoreFailed = false
-        let id = UUID()
-        requestID = id
-        cafes = []
-        isSearching = true
-        searchError = nil
-        updateResultViews()
-        statusLabel.text = "Finding coffee shops within \(area.radiusMiles.formatted()) miles…"
-        retryButton.isHidden = true
-        task = Task { [weak self] in
-            guard let self else { return }
-            do {
-                try await pager.loadMore()
-                guard !Task.isCancelled, self.requestID == id else { return }
-                self.cafes = pager.cafes
-                self.isSearching = false
-                self.updateResults()
-            } catch {
-                guard !Task.isCancelled, self.requestID == id else { return }
-                self.isSearching = false
-                self.cafes = pager.cafes
-                // Keep anything that did load, and offer to continue from there.
-                if self.cafes.isEmpty {
-                    self.searchError =
-                        "Couldn't load coffee shops. Check your connection and try again."
-                } else {
-                    self.loadMoreFailed = true
-                }
-                self.updateResults()
-            }
-        }
-    }
-
-    @objc private func loadMoreCafes() {
-        guard let pager, pager.hasMore, !isSearching, !isLoadingMore, everywhere == nil else {
-            return
-        }
-        let id = requestID
-        isLoadingMore = true
-        loadMoreFailed = false
-        updateMoreButtons()
-        task = Task { [weak self] in
-            do {
-                try await pager.loadMore()
-            } catch {
-                guard let self, !Task.isCancelled, self.requestID == id else { return }
-                self.loadMoreFailed = true
-            }
-            guard let self, !Task.isCancelled, self.requestID == id else { return }
-            self.isLoadingMore = false
-            self.cafes = pager.cafes
-            self.updateResults()
-        }
-    }
-
-    private func updateMoreButtons() {
-        let canLoad =
-            everywhere == nil && !isSearching && searchError == nil && pager?.hasMore == true
-        let title =
-            isLoadingMore
-            ? "Loading more cafés…"
-            : loadMoreFailed ? "Couldn't load more. Tap to try again." : "Load more cafés"
-        listMoreButton.setTitle(title, for: .normal)
-        listMoreButton.isEnabled = !isLoadingMore
-        mapMoreButton.configuration?.title = isLoadingMore ? "Loading…" : loadMoreFailed ? "Retry loading" : "Load more"
-        mapMoreButton.configuration?.showsActivityIndicator = isLoadingMore
-        mapMoreButton.accessibilityLabel = title
-        mapMoreButton.isEnabled = !isLoadingMore
-        mapMoreButton.isHidden = !canLoad || map.isHidden
-        if canLoad {
-            if tableView.tableFooterView == nil { tableView.tableFooterView = listMoreButton }
-        } else {
-            tableView.tableFooterView = nil
-        }
-    }
-
-    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { canLoadFromSwipe = true }
-
-    func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        // With a filter on, new cafés may all be hidden, so loading more takes a tap.
-        guard scrollView === tableView, canLoadFromSwipe, !loadMoreFailed, query.isEmpty,
-            visitFilter == .all,
-            scrollView.contentOffset.y > 0,
-            scrollView.contentOffset.y + scrollView.bounds.height > scrollView.contentSize.height
-                - 200
-        else { return }
-        guard pager?.hasMore == true, !isSearching, !isLoadingMore, everywhere == nil else {
-            return
-        }
-        canLoadFromSwipe = false
-        loadMoreCafes()
-    }
-
-    private func updateResults() {
-        let count = visibleCafes.count
-        let hasFilters = !query.isEmpty || visitFilter != .all
-        everywhereButton.isHidden = query.isEmpty || everywhere != nil || isSearchingEverywhere
-        everywhereButton.accessibilityLabel = "Search everywhere for “\(query)”"
-        clearFiltersButton.isHidden = !hasFilters
-        clearFiltersButton.isEnabled = hasFilters
-        retryButton.isHidden = searchError == nil || everywhere != nil
-        if isSearchingEverywhere {
-            statusLabel.text = "Searching everywhere…"
-        } else if everywhereFailed {
-            statusLabel.text = "Couldn't search. Check your connection and try again."
-        } else if let everywhere {
-            if everywhere.isEmpty {
-                statusLabel.text =
-                    "No cafés found. Try a café name, full address, city and state, or ZIP code."
-            } else {
-                statusLabel.text =
-                    "\(count) of \(everywhere.count) cafés"
-            }
-        } else if area == nil {
-            showNoAreaState()
-        } else if isSearching, let area {
-            statusLabel.text = "Finding coffee shops within \(area.radiusMiles.formatted()) miles…"
-        } else if let searchError {
-            statusLabel.text = searchError
-        } else if cafes.isEmpty {
-            statusLabel.text =
-                pager?.hasMore == true
-                ? "No cafés found yet. Load more to look farther out."
-                : "0 cafés found in this radius. Try another location or a larger radius."
-        } else if count == 0 {
-            statusLabel.text = "No matches in \(cafes.count) loaded cafés."
-        } else {
-            statusLabel.text =
-                "\(count) of \(cafes.count) \(pager?.hasMore == true ? "loaded " : "")cafés"
-        }
-        updateResultViews()
-    }
-
-    private func updateResultViews() {
-        tableView.reloadData()
-        map.showCafes(visibleCafes)
-        updateMoreButtons()
-    }
-
-    func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
-        leaveEverywhere()
-        updateResults()
-    }
-
-    func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
-        searchBar.resignFirstResponder()
-        searchEverywhere()
-    }
-
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { visibleCafes.count }
-
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cafe = visibleCafes[indexPath.row]
-        let cell = tableView.dequeueReusableCell(withIdentifier: "Cafe", for: indexPath)
-        var content = cell.defaultContentConfiguration()
-        content.text = cafe.mapItem.name ?? "Coffee shop"
-        content.secondaryText = [cafe.distanceText, cafe.mapItem.address?.fullAddress]
-            .compactMap { $0 }.joined(separator: " · ")
-        content.image = UIImage(systemName: "cup.and.saucer.fill")
-        content.imageProperties.tintColor = .blendMocha
-        content.textProperties.color = .blendInk
-        content.secondaryTextProperties.color = .blendMuted
-        content.secondaryTextProperties.numberOfLines = 0
-        cell.contentConfiguration = content
-        cell.backgroundColor = .blendCard
-        cell.accessoryType = .disclosureIndicator
-        return cell
-    }
-
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
-        showDetails(for: visibleCafes[indexPath.row])
-    }
-
-    private func showDetails(for cafe: NearbyCafe) {
-        view.endEditing(true)
+    private func showDetails(_ cafe: NearbyCafe) {
         navigationController?.pushViewController(CafeDetailViewController(cafe: cafe), animated: true)
     }
 
-    private func saveArea(_ area: CafeSearchArea) {
-        UserDefaults.standard.set(["name": area.name, "latitude": area.coordinate.latitude,
-                                  "longitude": area.coordinate.longitude, "radius": area.radiusMiles],
-                                 forKey: "discoverSearchArea")
+    private func showAllPicks() {
+        let list = TastePicksViewController(picks: picks)
+        list.onSelect = { [weak self] cafe in self?.showDetails(cafe) }
+        navigationController?.pushViewController(list, animated: true)
+    }
+}
+
+/// A bordered card that highlights while pressed and runs an action on tap.
+final class TapCard: UIControl {
+    private let action: () -> Void
+
+    init(action: @escaping () -> Void) {
+        self.action = action
+        super.init(frame: .zero)
+        backgroundColor = .blendCard
+        cornerRadius = 12
+        borderWidth = 1
+        borderColor = .blendLine
+        clipsToBounds = true
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        addAction(UIAction { [weak self] _ in self?.action() }, for: .touchUpInside)
     }
 
-    private func restoreArea() {
-        guard let saved = UserDefaults.standard.dictionary(forKey: "discoverSearchArea"),
-              let name = saved["name"] as? String,
-              let latitude = saved["latitude"] as? Double,
-              let longitude = saved["longitude"] as? Double,
-              let radius = saved["radius"] as? Double,
-              radius.isFinite, (0.5...50).contains(radius) else { return }
-        let coordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
-        guard CLLocationCoordinate2DIsValid(coordinate) else { return }
-        area = CafeSearchArea(name: name, coordinate: coordinate, radiusMiles: radius)
+    required init?(coder: NSCoder) { fatalError("Use init(action:)") }
+
+    func embed(_ content: UIView) {
+        content.isUserInteractionEnabled = false
+        content.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(content)
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: topAnchor),
+            content.bottomAnchor.constraint(equalTo: bottomAnchor),
+            content.leadingAnchor.constraint(equalTo: leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
     }
 
-    private func fetchProfileRadiusIfNeeded() {
-        // Only fetch if no saved area and a user is signed in
-        guard area == nil, let uid = Auth.auth().currentUser?.uid else { return }
-        db.collection("users").document(uid).getDocument { [weak self] snap, _ in
-            guard let self = self, self.area == nil else { return }
-            if let radiusNum = (snap?.data()? ["radiusMiles"] as? NSNumber)?.doubleValue,
-               radiusNum.isFinite, (0.5...50).contains(radiusNum) {
-                self.profileRadiusMiles = radiusNum
-                self.updateLocationButton()
-                self.showNoAreaState()
-            }
-        }
+    override var isHighlighted: Bool {
+        didSet { alpha = isHighlighted ? 0.7 : 1 }
     }
 }

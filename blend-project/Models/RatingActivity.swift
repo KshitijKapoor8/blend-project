@@ -7,7 +7,7 @@ import Foundation
 ///   as a small "is back at" card and everything else (first rating, edit, older ratings) as a full rating card.
 /// - `postedAt`: when it was last posted (first rating or revisit). The Feed sorts by it, so an edit stays in place.
 /// - `ratingCount`: how many times the shop has been rated (the first rating plus each revisit).
-/// - `visitCount` (see `VisitCount`): also goes up by one on a revisit.
+/// - `visitCount` (see `VisitCount`): also goes up by one on a revisit or a logged visit ("Log visit").
 enum RatingActivity {
     static let activityField = "activity"
     static let postedAtField = "postedAt"
@@ -22,6 +22,14 @@ enum RatingActivity {
         guard let existing else { return (1, 1, newRating) }
         guard isRevisit else { return nil }
         return (VisitCount.current(existing) + 1, ratingsGiven(existing) + 1, revisit)
+    }
+
+    /// Fields to save when logging a visit without re-rating: one more visit, posted to the Feed as a revisit.
+    /// Returns nil when the shop hasn't been rated: a visit can only be logged on an existing rating.
+    /// The rating count stays the same, since nothing was rated.
+    static func loggedVisit(existing: [String: Any]?) -> (visits: Int, activity: String)? {
+        guard let existing, existing["ratings"] != nil else { return nil }
+        return (VisitCount.current(existing) + 1, revisit)
     }
 
     /// Ratings given for one shop. Ratings saved before this was counted are one rating.
