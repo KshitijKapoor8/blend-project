@@ -69,7 +69,10 @@ final class FeedService {
             photoURL: (data["photoURL"] as? String).flatMap(URL.init(string:)),
             likedBy: data["likedBy"] as? [String] ?? [],
             createdAt: createdAt,
-            updatedAt: updatedAt
+            updatedAt: updatedAt,
+            isRevisit: RatingActivity.isRevisit(data),
+            visitCount: VisitCount.current(data),
+            postedAt: (data[RatingActivity.postedAtField] as? Timestamp)?.dateValue()
         )
     }
 }

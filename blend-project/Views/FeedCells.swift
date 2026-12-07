@@ -165,7 +165,8 @@ final class FeedReviewCell: FeedCardCell {
     func configure(with item: FeedItem, viewer: String?, likePending: Bool = false) {
         let rating = item.rating
         avatar.text = item.author.initials
-        headline.attributedText = Self.headline(item.displayName, " rated ", rating.shopName)
+        let verb = item.isRevisit ? (item.isOwn ? " are back at " : " is back at ") : " rated "
+        headline.attributedText = Self.headline(item.displayName, verb, rating.shopName)
         age.text = FeedItem.shortAge(item.date)
 
         chips.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -290,7 +291,8 @@ final class FeedActivityCell: FeedCardCell {
             detail.text = "Shop #\(number) · \(age)"
         case .revisit, .review:
             headline.attributedText = Self.headline(item.displayName, item.isOwn ? " are back at " : " is back at ", rating.shopName)
-            detail.text = "Rated \(String(format: "%.1f", rating.score)) · \(age)"
+            let visit = rating.visitCount > 1 ? "Visit #\(rating.visitCount) · " : ""
+            detail.text = "\(visit)Rated \(String(format: "%.1f", rating.score)) · \(age)"
         }
     }
 }

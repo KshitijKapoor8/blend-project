@@ -114,7 +114,7 @@ class ProfileViewController: UIViewController {
             let username = data["username"] as? String ?? ""
             self.usernameLabel.text = username.isEmpty ? nil : "@\(username)"
             self.bioLabel.text = data["bio"] as? String
-            self.shopsCountLabel.text = "\((data["shopsVisitedCount"] as? NSNumber)?.intValue ?? 0)"
+            // Shops and Ratings counts come from your ratings (loadRatings), so they never drift.
 
             // Update pfp
             self.profileImageView.image = nil
@@ -140,11 +140,11 @@ class ProfileViewController: UIViewController {
 
     private func addRatingsSection() {
         let title = UILabel()
-        title.text = "Your ratings"
+        title.text = "Shops you've visited"
         title.font = .systemFont(ofSize: 17, weight: .semibold)
         title.textColor = .blendInk
 
-        noRatingsLabel.text = "No ratings yet. Rate a shop to see it here."
+        noRatingsLabel.text = "No shops yet. Rate a shop to see it here."
         noRatingsLabel.font = .systemFont(ofSize: 14)
         noRatingsLabel.textColor = .blendMuted
         noRatingsLabel.numberOfLines = 0
@@ -203,7 +203,10 @@ class ProfileViewController: UIViewController {
             } else {
                 self.tasteSummary.show(summary, person: "rating", people: "ratings")
             }
-            self.ratingsCountLabel.text = "\(ratings.count)"
+            // Each rating is one shop; Ratings adds up first ratings and revisits.
+            let totals = RatingActivity.profileTotals(ratings.map { $0.data() })
+            self.shopsCountLabel.text = totals.shops.formatted()
+            self.ratingsCountLabel.text = totals.ratings.formatted()
             self.ratings = ratings
             self.noRatingsLabel.isHidden = !ratings.isEmpty
             self.ratingsView.isHidden = ratings.isEmpty

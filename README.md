@@ -102,8 +102,14 @@ xcrun swiftc blend-project/Models/BlendScore.swift Tests/BlendScoreTests.swift -
   deleted. The friend list is remembered for five minutes. Friends' averages read only their ratings of this café.
 - Older ratings from you and your friends are added to what you see right away. Ratings from older versions join the totals when their owner opens Profile or that café's page in this version.
 - **Not rated yet:** only **Rate this café** shows.
-- **Rated:** your scores, how many times you've been there, **Rate again**, and **Log visit**. The first rating counts as visit 1.
-  Rating again doesn't add a visit. The count is `visitCount` on your rating, so deleting the rating resets it.
+- **Rated:** your scores, how many times you've been there, **I'm back**, **Edit rating**, and **Log visit**. The first rating counts as visit 1.
+  The count is `visitCount` on your rating, so deleting the rating resets it. **Log visit** adds a visit quietly, without posting to the Feed.
+- **I'm back** opens the Rate screen with **Mark as a revisit** already on; **Edit rating** opens it with the switch off. On: the visit count and your Ratings count go up by one, and
+  friends see "is back at" in their Feed. Off: it's an edit. Your scores change, but the Feed post keeps its place and
+  no visit is added. The rating stores `activity` ("new" or "revisit"), `postedAt` (the Feed sorts by it), and
+  `ratingCount`. Ratings saved before this count as one rating, and the Feed falls back to the old "rated again later" check for them.
+- **Profile** counts **Shops** (one per rating) and **Ratings** (first ratings plus revisits) from your ratings, and
+  lists **Shops you've visited** with each shop's visit count.
 
 - **Photos** at the top come from your rating and your friends' ratings of the café (newest 12). They use ratings the
   page already reads, and only photos scrolled into view are downloaded. Other members' photos stay private.
@@ -111,6 +117,8 @@ xcrun swiftc blend-project/Models/BlendScore.swift Tests/BlendScoreTests.swift -
 ```sh
 xcrun swiftc -parse-as-library blend-project/Models/VisitCount.swift Tests/VisitCountTests.swift -o /tmp/blend-visit-tests
 /tmp/blend-visit-tests
+xcrun swiftc -parse-as-library blend-project/Models/{VisitCount,RatingActivity}.swift Tests/RatingActivityTests.swift \
+  -o /tmp/blend-activity-tests && /tmp/blend-activity-tests
 xcrun swiftc -parse-as-library blend-project/Models/CafePhoto.swift Tests/CafePhotoTests.swift -o /tmp/blend-photo-tests
 /tmp/blend-photo-tests
 xcrun swiftc -parse-as-library blend-project/Models/{BlendScore,ShopSummary,ShopSummary+Score}.swift \

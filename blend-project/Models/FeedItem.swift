@@ -12,6 +12,11 @@ struct FeedRating {
     var likedBy: [String]
     let createdAt: Date
     let updatedAt: Date
+    /// True for a revisit, false for a first rating, nil for ratings saved before revisits were marked.
+    var isRevisit: Bool? = nil
+    var visitCount: Int = 1
+    /// When it was last posted to the Feed (first rating or revisit). Edits don't change it.
+    var postedAt: Date? = nil
 
     var likeCount: Int { Set(likedBy).count }
     /// The fields the full review page shows. Blank categories are left out.
@@ -30,19 +35,25 @@ struct FeedItem {
         case review
         /// First rating of a shop with nothing else to show: "tried a new spot".
         case newSpot(number: Int)
-        /// A shop the friend rated before and has rated again: "is back at".
+        /// A shop the friend marked as a revisit when rating it again: "is back at".
         case revisit
     }
 
     var rating: FeedRating
     let author: FriendProfile
-    let kind: Kind
+    var kind: Kind
     /// Written by the signed-in user.
     var isOwn = false
 
     var displayName: String { isOwn ? "You" : author.name }
 
-    var date: Date { rating.updatedAt }
+    /// Feed order and age: when it was posted, so editing a rating doesn't move it to the top.
+    var date: Date { rating.postedAt ?? rating.updatedAt }
+
+    /// A revisit, or (for older ratings) one that was rated again later.
+    var isRevisit: Bool {
+        rating.isRevisit ?? (rating.updatedAt.timeIntervalSince(rating.createdAt) > 60)
+    }
 
     static let categoryOrder = ["product", "vibe", "service", "seating", "location"]
 
@@ -71,15 +82,15 @@ struct FeedItem {
 
         return ratings.compactMap { rating -> FeedItem? in
             guard let author = authors[rating.userId] else { return nil }
-            let kind: Kind
+            var item = FeedItem(rating: rating, author: author, kind: .review, isOwn: rating.userId == user)
             if !rating.comment.isEmpty || rating.photoURL != nil {
-                kind = .review
-            } else if rating.updatedAt.timeIntervalSince(rating.createdAt) > 60 {
-                kind = .revisit
+                item.kind = .review
+            } else if item.isRevisit {
+                item.kind = .revisit
             } else {
-                kind = .newSpot(number: shopNumbers[rating.id] ?? 1)
+                item.kind = .newSpot(number: shopNumbers[rating.id] ?? 1)
             }
-            return FeedItem(rating: rating, author: author, kind: kind, isOwn: rating.userId == user)
+            return item
         }
         .sorted { $0.date > $1.date }
         .prefix(limit)
