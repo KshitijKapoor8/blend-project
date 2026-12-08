@@ -1,6 +1,6 @@
 # Blend
 
-**Group number:** [Insert Group Number]
+**Group number:** 4
 
 **Team members:** Karnika Choudhury, Kshitij Kapoor, Aarnawa Koirala, Pranav Tonpe
 
