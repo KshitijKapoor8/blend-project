@@ -37,7 +37,8 @@ final class FriendBlendService: FriendBlendProviding {
         }
         async let ownRatings = ratings(uid)
         async let friendRatings = ratings(friend.id)
-        let (yours, theirs) = try await (ownRatings, friendRatings)
+        let yours = try await ownRatings
+        let theirs = try await friendRatings
         guard Auth.auth().currentUser?.uid == uid else { throw FriendsError.discoveryUnavailable }
         // Optional local-cache lookup only; never download a friend's location for a Blend.
         let shared = try? await db.collection("nearbyProfiles").document(friend.id).getDocument(source: .cache)
@@ -50,7 +51,8 @@ final class FriendBlendService: FriendBlendProviding {
         let preferences = CoffeePreferenceService()
         async let yourPreferences = preferences.load(user: uid)
         async let theirPreferences = preferences.load(user: friend.id)
-        let (own, other) = try await (yourPreferences, theirPreferences)
+        let own = try await yourPreferences
+        let other = try await theirPreferences
         guard Auth.auth().currentUser?.uid == uid else { throw FriendsError.discoveryUnavailable }
         var result = FriendBlend.build(yours: yours, friends: theirs,
                                        yourLocation: BlendCoordinate.savedDiscoverLocation(), friendLocation: location,

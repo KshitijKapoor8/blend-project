@@ -170,30 +170,3 @@ final class SocialBlendViewTests: XCTestCase {
         // Leave the active tab hierarchy attached, matching normal app lifetime.
     }
 }
-
-@MainActor
-private final class FixtureCommentsService: FeedCommentsProviding {
-    var failNextPost = false
-    var posted: [String] = []
-    func load(ratingID: String) async throws -> [FeedComment] { [] }
-    func post(_ text: String, ratingID: String, uid: String) async throws -> FeedComment {
-        if failNextPost {
-            failNextPost = false
-            throw NSError(domain: "Fixture", code: 1)
-        }
-        posted.append(text)
-        return FeedComment(id: "fixture", authorID: uid, text: text, createdAt: Date())
-    }
-    func delete(_ comment: FeedComment, ratingID: String) async throws {}
-}
-
-@MainActor
-private final class FixtureBlendService: FriendBlendProviding {
-    func availableFriends(for uid: String) async throws -> [FriendProfile] {
-        [FriendProfile(id: "sam", name: "Sam", username: "sam")]
-    }
-    func blend(with friend: FriendProfile, for uid: String) async throws -> FriendBlend {
-        FriendBlend.build(yours: [BlendCafeRating(shopID: "oak", shopName: "Oak Coffee", categories: ["product": 5])],
-                          friends: [BlendCafeRating(shopID: "oak", shopName: "Oak Coffee", categories: ["product": 4])])
-    }
-}

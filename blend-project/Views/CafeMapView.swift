@@ -2,20 +2,6 @@ import MapKit
 import UIKit
 
 final class CafeMapView: MKMapView, MKMapViewDelegate {
-    private final class CafePin: NSObject, MKAnnotation {
-        let cafe: NearbyCafe
-        let coordinate: CLLocationCoordinate2D
-        let title: String?
-        let subtitle: String?
-
-        init(cafe: NearbyCafe) {
-            self.cafe = cafe
-            coordinate = cafe.mapItem.location.coordinate
-            title = cafe.mapItem.name ?? "Coffee shop"
-            subtitle = cafe.distanceText
-        }
-    }
-
     var onShowCafe: ((NearbyCafe) -> Void)?
     var onShowCafeChoices: (([NearbyCafe]) -> Void)?
     private var boundary: MKCircle?

@@ -125,31 +125,3 @@ final class LeaderboardTests: XCTestCase {
         XCTFail("Request was not started")
     }
 }
-@MainActor
-private final class ControlledService: LeaderboardService {
-    var pending: [CheckedContinuation<[LeaderboardEntry], Error>] = []
-    func fetchLeaderboard(scope: LeaderboardScope) async throws -> [LeaderboardEntry] {
-        try await withCheckedThrowingContinuation { pending.append($0) }
-    }
-    func finish(_ index: Int, name: String) {
-        pending[index].resume(returning: [LeaderboardEntry(id: "viewer", name: name, shopCount: 1, isCurrentUser: true, connection: nil)])
-    }
-}
-
-@MainActor
-private final class ParticipationService: LeaderboardService {
-    var enabled = false
-    var fetches = 0
-    var failNextChange = false
-    var failNextFetch = false
-    func nearbyParticipation() async throws -> Bool { enabled }
-    func setNearbyParticipation(_ value: Bool) async throws {
-        if failNextChange { failNextChange = false; throw NSError(domain: "Fixture", code: 1) }
-        enabled = value
-    }
-    func fetchLeaderboard(scope: LeaderboardScope) async throws -> [LeaderboardEntry] {
-        fetches += 1
-        if failNextFetch { failNextFetch = false; throw NSError(domain: "Fixture", code: 2) }
-        return [LeaderboardEntry(id: "viewer", name: "Newer result", shopCount: 2, isCurrentUser: true, connection: nil)]
-    }
-}

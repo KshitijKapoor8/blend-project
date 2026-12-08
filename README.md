@@ -293,8 +293,9 @@ cover audience restrictions, forged authors, whitespace/length/Unicode limits,
 query bounds, server timestamps, immutable comments, and deletion permissions.
 
 Hosted simulator UI checks are provided in `Tests/SocialBlendViewTests.swift`.
-Add that file to an XCTest unit-test target hosted by the app (with
-`@testable import blend_project`). It injects fixture comment/Blend services and
+Add that file, plus the test doubles in `Tests/Fixtures/`, to an XCTest unit-test target
+hosted by the app (with `@testable import blend_project`). Each hosted test's fixture classes
+live in their own files there, one class per file, as the coding standard requires. It injects fixture comment/Blend services and
 disables Firestore networking before UI actions. The checks cover heart/comment
 callbacks and cell reuse, successful and failed comment posting, friend selection,
 the Venn result layout, and the five-tab navigation. An isolated hosted target

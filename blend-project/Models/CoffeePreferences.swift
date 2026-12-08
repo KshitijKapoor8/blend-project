@@ -38,12 +38,20 @@ struct CoffeePreferences: Equatable {
 
     /// Allocate whole 5% units proportionally, keeping at least one unit per category.
     private static func allocate(keys: [String], totalUnits: Int, weights: [String: Double]) -> [String: Int] {
+        // Every category needs its one unit, so there must be at least one unit per key.
+        guard let firstKey = keys.first, totalUnits >= keys.count else {
+            return Dictionary(uniqueKeysWithValues: keys.map { ($0, 1) })
+        }
         let sum = keys.reduce(0.0) { $0 + (weights[$1] ?? 0) }
-        let desired = Dictionary(uniqueKeysWithValues: keys.map { ($0, (weights[$0] ?? 0) / sum * Double(totalUnits)) })
+        // All-zero weights would divide by zero; share the units evenly instead.
+        let share: (String) -> Double = { key in
+            sum > 0 ? (weights[key] ?? 0) / sum : 1 / Double(keys.count)
+        }
+        let desired = Dictionary(uniqueKeysWithValues: keys.map { ($0, share($0) * Double(totalUnits)) })
         var result = Dictionary(uniqueKeysWithValues: keys.map { ($0, 1) })
         for _ in keys.count..<totalUnits {
             // Stable category order breaks equal rounding remainders consistently.
-            var next = keys[0]
+            var next = firstKey
             for key in keys.dropFirst() {
                 let candidateDeficit = (desired[key] ?? 0) - Double(result[key] ?? 0)
                 let currentDeficit = (desired[next] ?? 0) - Double(result[next] ?? 0)

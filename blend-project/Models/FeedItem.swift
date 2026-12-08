@@ -48,7 +48,6 @@ struct FeedItem {
     /// Feed order and age: when it was posted, so editing a rating doesn't move it to the top.
     var date: Date { rating.postedAt ?? rating.updatedAt }
 
-
     static let categoryOrder = ["product", "vibe", "service", "seating", "location"]
 
     /// The three highest-scored categories, for the chips under a review.

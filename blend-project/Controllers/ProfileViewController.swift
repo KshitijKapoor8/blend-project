@@ -10,7 +10,6 @@ import FirebaseStorage
 
 class ProfileViewController: UIViewController {
 
-
     @IBOutlet weak var profileImageView: UIImageView!
     @IBOutlet weak var nameLabel: UILabel!
     @IBOutlet weak var usernameLabel: UILabel!

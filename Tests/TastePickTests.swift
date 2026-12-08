@@ -16,7 +16,10 @@ struct TastePickTests {
         func stars(_ p: Int, _ v: Int, _ s: Int, _ se: Int, _ l: Int) -> [String: Int] {
             ["product": p, "vibe": v, "service": s, "seating": se, "location": l]
         }
-        let cozy = cafe("Cozy", 1.0), strong = cafe("Strong", 0.5), unrated = cafe("Unrated", 0.1), lone = cafe("Lone", 0.2)
+        let cozy = cafe("Cozy", 1.0)
+        let strong = cafe("Strong", 0.5)
+        let unrated = cafe("Unrated", 0.1)
+        let lone = cafe("Lone", 0.2)
         let summaries = [
             "Cozy": summary(Array(repeating: stars(3, 5, 4, 5, 4), count: 6)),
             "Strong": summary(Array(repeating: stars(5, 3, 4, 3, 4), count: 6)),

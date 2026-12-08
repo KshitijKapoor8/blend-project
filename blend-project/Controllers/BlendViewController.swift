@@ -113,7 +113,11 @@ final class BlendViewController: UIViewController, UITableViewDataSource, UITabl
         preferencesPrompt.isHidden = uid.map {
             UserDefaults.standard.bool(forKey: "coffeePreferencesPromptSeen-\($0)") || UserDefaults.standard.bool(forKey: "coffeePreferencesSaved-\($0)")
         } ?? true
-        if user != uid { friends = []; selected = nil; user = uid }
+        if user != uid {
+            friends = []
+            selected = nil
+            user = uid
+        }
         request = UUID()
         let id = request
         guard let uid else {

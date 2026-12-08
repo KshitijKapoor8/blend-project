@@ -10,7 +10,8 @@ final class CoffeePreferencesViewTests: XCTestCase {
 
     func testSurveySavesFivePercentStepsAndReturns() async throws {
         let service = PreferenceFixture()
-        let (page, nav) = show(service)
+        let page = show(service)
+        let nav = try XCTUnwrap(page.navigationController)
         try await Task.sleep(for: .milliseconds(100))
         let views = descendants(page.view)
         let sliders = views.compactMap { $0 as? UISlider }
@@ -50,7 +51,7 @@ final class CoffeePreferencesViewTests: XCTestCase {
     func testFailedSaveKeepsSurveyChoices() async throws {
         let service = PreferenceFixture()
         service.failSave = true
-        let (page, _) = show(service)
+        let page = show(service)
         try await Task.sleep(for: .milliseconds(100))
         let views = descendants(page.view)
         let product = views.compactMap { $0 as? UISlider }.first { $0.accessibilityIdentifier == "priority-product" }!
@@ -67,7 +68,7 @@ final class CoffeePreferencesViewTests: XCTestCase {
     func testDefaultsRemoveCustomPreferences() async throws {
         let service = PreferenceFixture()
         service.record = .initial
-        let (page, _) = show(service)
+        let page = show(service)
         try await Task.sleep(for: .milliseconds(100))
         descendants(page.view).compactMap { $0 as? UIButton }.first { $0.accessibilityIdentifier == "defaultCoffeePreferences" }!.sendActions(for: .touchUpInside)
         try await Task.sleep(for: .milliseconds(100))
@@ -112,10 +113,12 @@ final class CoffeePreferencesViewTests: XCTestCase {
         XCTAssertTrue(descendants(page.view).compactMap { $0 as? UILabel }.contains { $0.text == "taste match" })
     }
 
-    private func show(_ service: PreferenceFixture) -> (CoffeePreferencesViewController, UINavigationController) {
+    private func show(_ service: PreferenceFixture) -> CoffeePreferencesViewController {
         let page = CoffeePreferencesViewController(service: service, currentUserID: { "fixture" })
-        return (page, attach(page))
+        attach(page)
+        return page
     }
+    @discardableResult
     private func attach(_ page: UIViewController) -> UINavigationController {
         let nav = UINavigationController(rootViewController: UIViewController())
         nav.setNavigationBarHidden(true, animated: false)
@@ -128,23 +131,4 @@ final class CoffeePreferencesViewTests: XCTestCase {
         return nav
     }
     private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
-}
-
-@MainActor
-private final class PreferenceFixture: CoffeePreferenceProviding {
-    var record: CoffeePreferences?
-    var failSave = false
-    var saves = 0
-    func load(user: String) async throws -> CoffeePreferences? { record }
-    func save(_ preferences: CoffeePreferences?, user: String) async throws {
-        if failSave { throw NSError(domain: "Fixture", code: 1) }
-        record = preferences
-        saves += 1
-    }
-}
-
-@MainActor
-private final class EmptyBlendFixture: FriendBlendProviding {
-    func availableFriends(for uid: String) async throws -> [FriendProfile] { [] }
-    func blend(with friend: FriendProfile, for uid: String) async throws -> FriendBlend { FriendBlend.build(yours: [], friends: []) }
 }

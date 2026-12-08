@@ -2,55 +2,6 @@ import UIKit
 import FirebaseAuth
 import FirebaseFirestore
 
-struct NearbyMember {
-    let id: String
-    let name: String
-    let shopCount: Int
-    let connection: FriendConnection?
-    let viewerDiscoverable: Bool
-    let memberDiscoverable: Bool
-}
-
-@MainActor
-protocol NearbyMemberProviding {
-    func load(memberID: String, viewer: String) async throws -> NearbyMember
-    func enableDiscovery(viewer: String) async throws
-    func request(viewer: String, memberID: String) async throws
-}
-
-/// Reads public leaderboard data and connection status only. No private profile or rating queries.
-@MainActor
-final class NearbyMemberService: NearbyMemberProviding {
-    private let db = Firestore.firestore()
-    private let friends = FriendsService()
-
-    func load(memberID: String, viewer: String) async throws -> NearbyMember {
-        guard Auth.auth().currentUser?.uid == viewer, memberID != viewer else { throw LeaderboardError.signedOut }
-        let snapshot = try await db.collection("nearbyProfiles").document(memberID).getDocument(source: .server)
-        guard let data = snapshot.data(), let name = data["name"] as? String,
-              let count = data["shopCount"] as? Int else { throw NearbyMemberError.unavailable }
-        let links = try await friends.connectionsForUser(viewer)
-        let ownDirectory = try await db.collection("friendDirectory").document(viewer).getDocument(source: .server)
-        let otherDirectory = try await db.collection("friendDirectory").document(memberID).getDocument(source: .server)
-        guard Auth.auth().currentUser?.uid == viewer else { throw LeaderboardError.signedOut }
-        return NearbyMember(id: memberID, name: name, shopCount: count,
-                            connection: links.first { $0.otherUser(than: viewer) == memberID },
-                            viewerDiscoverable: ownDirectory.exists, memberDiscoverable: otherDirectory.exists)
-    }
-
-    func enableDiscovery(viewer: String) async throws {
-        guard Auth.auth().currentUser?.uid == viewer else { throw LeaderboardError.signedOut }
-        try await friends.setDiscoverable(true, for: viewer)
-    }
-
-    func request(viewer: String, memberID: String) async throws {
-        guard Auth.auth().currentUser?.uid == viewer, viewer != memberID else { throw LeaderboardError.signedOut }
-        try await friends.request(from: viewer, to: memberID)
-    }
-}
-
-private enum NearbyMemberError: Error { case unavailable }
-
 /// A limited public profile; accepted friendships unlock the existing full friend profile.
 final class NearbyMemberViewController: UIViewController {
     private let memberID: String
@@ -145,13 +96,19 @@ final class NearbyMemberViewController: UIViewController {
             guard let self else { return }
             do {
                 let loaded = try await self.service.load(memberID: self.memberID, viewer: viewer)
-                guard self.currentUserID() == viewer else { self.clearAfterAccountChange(); return }
+                guard self.currentUserID() == viewer else {
+                    self.clearAfterAccountChange()
+                    return
+                }
                 self.member = loaded
                 self.loadedViewer = viewer
                 self.busy = false
                 self.render()
             } catch {
-                guard self.currentUserID() == viewer else { self.clearAfterAccountChange(); return }
+                guard self.currentUserID() == viewer else {
+                    self.clearAfterAccountChange()
+                    return
+                }
                 self.member = nil
                 self.busy = false
                 self.render(message: "This profile couldn't be loaded. The member may have left nearby rankings. Try refreshing.")
@@ -187,7 +144,10 @@ final class NearbyMemberViewController: UIViewController {
     }
 
     @objc private func performAction() {
-        guard !busy, let member, let viewer = currentUserID(), loadedViewer == viewer else { reload(); return }
+        guard !busy, let member, let viewer = currentUserID(), loadedViewer == viewer else {
+            reload()
+            return
+        }
         if let connection = member.connection {
             guard connection.status == .accepted else { return }
             navigationController?.pushViewController(FriendProfileViewController(connection: connection, user: viewer), animated: true)
@@ -212,11 +172,17 @@ final class NearbyMemberViewController: UIViewController {
             do {
                 if enableDiscovery { try await self.service.enableDiscovery(viewer: viewer) }
                 else { try await self.service.request(viewer: viewer, memberID: self.memberID) }
-                guard self.currentUserID() == viewer else { self.clearAfterAccountChange(); return }
+                guard self.currentUserID() == viewer else {
+                    self.clearAfterAccountChange()
+                    return
+                }
                 self.busy = false
                 self.reload()
             } catch {
-                guard self.currentUserID() == viewer else { self.clearAfterAccountChange(); return }
+                guard self.currentUserID() == viewer else {
+                    self.clearAfterAccountChange()
+                    return
+                }
                 self.busy = false
                 self.render(message: "Couldn't update the friend request. Refresh the profile and try again.")
             }

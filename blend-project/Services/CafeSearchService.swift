@@ -47,9 +47,7 @@ final class CafeSearchService {
     }
 
     /// Cafes closest to an address, city, or ZIP code anywhere.
-    private func cafesNear(_ address: String, origin: CLLocationCoordinate2D?) async throws
-        -> [NearbyCafe]
-    {
+    private func cafesNear(_ address: String, origin: CLLocationCoordinate2D?) async throws -> [NearbyCafe] {
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = address
         request.resultTypes = .address
@@ -83,9 +81,7 @@ final class CafeSearchService {
         return try await start(MKLocalSearch(request: request))
     }
 
-    private func items(matching text: String, origin: CLLocationCoordinate2D?) async throws
-        -> [MKMapItem]
-    {
+    private func items(matching text: String, origin: CLLocationCoordinate2D?) async throws -> [MKMapItem] {
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = text
         request.resultTypes = .pointOfInterest

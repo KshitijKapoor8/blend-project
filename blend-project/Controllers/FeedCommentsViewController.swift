@@ -119,7 +119,11 @@ final class FeedCommentsViewController: UIViewController, UITableViewDataSource,
         updatePostButton()
         Task { [weak self] in
             guard let self else { return }
-            defer { self.loading = false; self.refresh.endRefreshing(); self.updatePostButton() }
+            defer {
+                self.loading = false
+                self.refresh.endRefreshing()
+                self.updatePostButton()
+            }
             do {
                 let cachedNames = await self.service.cachedAuthorNames(for: self.viewer)
                 let result = try await self.service.load(ratingID: self.ratingID)
@@ -143,7 +147,11 @@ final class FeedCommentsViewController: UIViewController, UITableViewDataSource,
         updatePostButton()
         Task { [weak self] in
             guard let self else { return }
-            defer { self.posting = false; self.input.isEditable = true; self.updatePostButton() }
+            defer {
+                self.posting = false
+                self.input.isEditable = true
+                self.updatePostButton()
+            }
             do {
                 let comment = try await self.service.post(text, ratingID: self.ratingID, uid: self.viewer)
                 guard self.currentUserID() == self.viewer else { return }
@@ -222,7 +230,10 @@ final class FeedCommentsViewController: UIViewController, UITableViewDataSource,
         updatePostButton()
         Task { [weak self] in
             guard let self else { return }
-            defer { self.posting = false; self.updatePostButton() }
+            defer {
+                self.posting = false
+                self.updatePostButton()
+            }
             do {
                 try await self.service.delete(comment, ratingID: self.ratingID)
                 guard self.currentUserID() == self.viewer else { return }

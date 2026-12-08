@@ -186,14 +186,21 @@ final class CoffeePreferencesViewController: UIViewController {
     }
 
     private func load() {
-        guard let user = currentUserID() else { setBusy(true); status.text = "Sign in to set your preferences."; return }
+        guard let user = currentUserID() else {
+            setBusy(true)
+            status.text = "Sign in to set your preferences."
+            return
+        }
         setBusy(true)
         status.text = "Loading preferences…"
         Task { [weak self] in
             guard let self else { return }
             do {
                 let saved = try await self.service.load(user: user)
-                guard self.currentUserID() == user else { self.status.text = "Your account changed. Reopen this page."; return }
+                guard self.currentUserID() == user else {
+                    self.status.text = "Your account changed. Reopen this page."
+                    return
+                }
                 self.percentages = CoffeePreferences(percentages: (saved ?? .initial).percentages)?.percentages
                     ?? CoffeePreferences.initial.percentages
                 self.loadedUser = user
@@ -229,7 +236,10 @@ final class CoffeePreferencesViewController: UIViewController {
             guard let self else { return }
             do {
                 try await self.service.save(preferences, user: user)
-                guard self.currentUserID() == user else { self.status.text = "Your account changed. Reopen this page."; return }
+                guard self.currentUserID() == user else {
+                    self.status.text = "Your account changed. Reopen this page."
+                    return
+                }
                 self.close()
             } catch {
                 self.setBusy(false)
@@ -238,7 +248,10 @@ final class CoffeePreferencesViewController: UIViewController {
         }
     }
     @objc private func skip() {
-        guard let user = currentUserID() else { close(); return }
+        guard let user = currentUserID() else {
+            close()
+            return
+        }
         UserDefaults.standard.set(true, forKey: "coffeePreferencesPromptSeen-\(user)")
         close()
     }
@@ -278,17 +291,5 @@ final class CoffeePreferencesViewController: UIViewController {
         label.textColor = .blendInk
         label.numberOfLines = 0
         return label
-    }
-}
-
-/// VoiceOver moves one 5% survey step instead of rounding away a fractional increment.
-private final class ImportanceSlider: UISlider {
-    override func accessibilityIncrement() {
-        value = min(maximumValue, value + 5)
-        sendActions(for: .valueChanged)
-    }
-    override func accessibilityDecrement() {
-        value = max(minimumValue, value - 5)
-        sendActions(for: .valueChanged)
     }
 }

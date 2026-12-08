@@ -24,7 +24,7 @@ final class DemoShowcaseTests: XCTestCase {
         XCTAssertFalse(feed.contains { $0.author.name.contains("Demo") })
         let service = FriendsLeaderboardService()
         let ranks = try await service.fetchLeaderboard(scope: .friends)
-        XCTAssertEqual(ranks.map(\.shopCount).sorted(by: >), [31,24,21,18])
+        XCTAssertEqual(ranks.map(\.shopCount).sorted(by: >), [31, 24, 21, 18])
         _ = try await service.fetchLeaderboard(scope: .nearby)
         let tabs = UIStoryboard(name: "Main", bundle: nil).instantiateViewController(withIdentifier: "MainTabs") as! MainTabBarController
         if let root = window.rootViewController { Self.retained.append(root) }
@@ -72,7 +72,7 @@ final class DemoShowcaseTests: XCTestCase {
         let featured = feed.first { $0.author.name == "Karnika" }!
         let comments = try await FeedCommentsService().load(ratingID: featured.rating.id)
         XCTAssertEqual(comments.count, 3)
-        let names = Dictionary(links.map { $0.otherProfile(than: uid) }.map { ($0.id,$0.name) }, uniquingKeysWith: { a,_ in a })
+        let names = Dictionary(links.map { $0.otherProfile(than: uid) }.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         let commentsPage = UINavigationController(rootViewController: FeedCommentsViewController(ratingID: featured.rating.id, ownerID: friend.id, viewer: uid, names: names))
         tabs.present(commentsPage, animated: false)
         try await Task.sleep(for: .seconds(1))

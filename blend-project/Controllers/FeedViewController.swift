@@ -97,7 +97,10 @@ final class FeedViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     @objc private func reload() {
-        guard !busy, likesInFlight.isEmpty else { refresh.endRefreshing(); return }
+        guard !busy, likesInFlight.isEmpty else {
+            refresh.endRefreshing()
+            return
+        }
         guard let user, Auth.auth().currentUser?.uid == user else {
             refresh.endRefreshing()
             render()

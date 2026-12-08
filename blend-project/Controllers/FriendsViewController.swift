@@ -184,8 +184,9 @@ final class FriendsViewController: UIViewController, UITableViewDataSource, UITa
             }
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
             alert.addAction(UIAlertAction(title: "Save and enable", style: .default) { [weak self, weak alert] _ in
-                let name = alert?.textFields?[0].text ?? ""
-                let username = alert?.textFields?[1].text ?? ""
+                let fields = alert?.textFields ?? []
+                let name = fields.first?.text ?? ""
+                let username = fields.count > 1 ? fields[1].text ?? "" : ""
                 self?.perform { screen, uid in
                     try await screen.service.completeDiscoveryProfile(name: name, username: username, for: uid)
                     try await screen.service.setDiscoverable(true, for: uid)

@@ -9,12 +9,12 @@ import CoreLocation
 
 private enum Theme {
     static let background = Color(uiColor: .blendCream)
-    static let card       = Color(uiColor: .blendCard)
-    static let line       = Color(uiColor: .blendLine)
-    static let highlight  = Color(uiColor: .blendHighlight)
-    static let espresso   = Color(uiColor: .blendEspresso)
-    static let tan        = Color(uiColor: .blendLatte)
-    static let softGray   = Color(red: 0.890, green: 0.867, blue: 0.827)
+    static let card = Color(uiColor: .blendCard)
+    static let line = Color(uiColor: .blendLine)
+    static let highlight = Color(uiColor: .blendHighlight)
+    static let espresso = Color(uiColor: .blendEspresso)
+    static let tan = Color(uiColor: .blendLatte)
+    static let softGray = Color(red: 0.890, green: 0.867, blue: 0.827)
 }
 
 // MARK: - Models
@@ -27,7 +27,7 @@ enum LeaderboardScope: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .friends: return "Friends"
-        case .nearby:  return "Nearby"
+        case .nearby: return "Nearby"
         }
     }
 }
@@ -590,7 +590,7 @@ private struct MockLeaderboardService: LeaderboardService {
         [
             .init(id: "1", name: "Kshitij", shopCount: 31, isCurrentUser: false, connection: nil),
             .init(id: "2", name: "Karnika", shopCount: 24, isCurrentUser: false, connection: nil),
-            .init(id: "3", name: "Aarav K", shopCount: 21, isCurrentUser: true,  connection: nil),
+            .init(id: "3", name: "Aarav K", shopCount: 21, isCurrentUser: true, connection: nil),
             .init(id: "4", name: "Pranav T", shopCount: 18, isCurrentUser: false, connection: nil)
         ]
     }
