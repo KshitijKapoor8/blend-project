@@ -3,7 +3,7 @@ import FirebaseFirestore
 import MapKit
 import UIKit
 
-/// A coffee shop's page, opened from Discover (map pin or list row), with a Rate button.
+// A coffee shop's page, opened from Discover (map pin or list row), with a Rate button.
 final class CafeDetailViewController: UIViewController {
     private let cafe: NearbyCafe
     private let db = Firestore.firestore()
@@ -14,13 +14,13 @@ final class CafeDetailViewController: UIViewController {
     private var totalsLoaded = false
     private var ownUncounted = ShopSummary()
     private let rateButton = UIButton(type: .system)
-    /// The filled "Rate this café" look, restored if your rating is deleted.
+    // The filled "Rate this café" look, restored if your rating is deleted.
     private var rateButtonStyle = UIButton.Configuration.filled()
     private let personalCard = RatingSummaryCard(title: "Your rating", collapsible: true)
     private lazy var friendsButton = secondaryButton("View your friends’ ratings", symbol: "person.2", action: #selector(friendsTapped))
     private let everyoneCard = RatingSummaryCard(title: "Overall Blend rating")
     private var totalsNeedReload = true
-    /// Shown once you've rated the café: adds a visit and posts "is back at" with the visit number to friends' Feed.
+    // Shown once you've rated the café: adds a visit and posts "is back at" with the visit number to friends' Feed.
     private lazy var visitButton = secondaryButton("Log visit", symbol: "plus.circle", action: #selector(logVisitTapped))
 
     init(cafe: NearbyCafe) {
@@ -30,7 +30,7 @@ final class CafeDetailViewController: UIViewController {
 
     required init?(coder: NSCoder) { fatalError("Use init(cafe:)") }
 
-    /// Stable id used in the "<uid>_<shopId>" rating document id.
+    // Stable id used in the "<uid>_<shopId>" rating document id.
     static func shopId(for item: MKMapItem) -> String {
         CafeIdentity.shopID(for: item)
     }
@@ -227,7 +227,7 @@ final class CafeDetailViewController: UIViewController {
         db.collection("ratings").document("\(uid)_\(Self.shopId(for: cafe.mapItem))")
     }
 
-    /// Without a rating, only the Rate button shows.
+    // Without a rating, only the Rate button shows.
     private func showOwnRating(_ data: [String: Any]?) {
         let score = data.flatMap { BlendScore.savedRatingScore($0) }
         let hasRating = score != nil
@@ -251,7 +251,7 @@ final class CafeDetailViewController: UIViewController {
         personalCard.detail.text = VisitCount.text(VisitCount.current(data))
     }
 
-    /// One read: the shop's running totals cover everyone's ratings.
+    // One read: the shop's running totals cover everyone's ratings.
     private func loadEveryone(ownJustCounted: Bool = false) {
         let shopId = Self.shopId(for: cafe.mapItem)
         Task { [weak self] in
@@ -266,7 +266,7 @@ final class CafeDetailViewController: UIViewController {
         }
     }
 
-    /// Totals, plus ratings on this page from before totals existed.
+    // Totals, plus ratings on this page from before totals existed.
     private func showEveryone() {
         guard totalsLoaded else { return }
         guard let totals else {

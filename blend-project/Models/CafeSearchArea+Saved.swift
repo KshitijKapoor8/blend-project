@@ -1,7 +1,7 @@
 import CoreLocation
 import Foundation
 
-/// The location and radius picked on Discover, shared by Discover and the full café list.
+// The location and radius picked on Discover, shared by Discover and the full café list.
 extension CafeSearchArea {
     private static let key = "discoverSearchArea"
 
@@ -22,7 +22,7 @@ extension CafeSearchArea {
                       "longitude": coordinate.longitude, "radius": radiusMiles], forKey: Self.key)
     }
 
-    /// Same place and radius, so loaded results are still valid.
+    // Same place and radius, so loaded results are still valid.
     func matches(_ other: CafeSearchArea?) -> Bool {
         guard let other else { return false }
         return name == other.name && radiusMiles == other.radiusMiles

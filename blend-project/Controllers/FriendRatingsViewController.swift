@@ -1,6 +1,6 @@
 import UIKit
 
-/// Friends' ratings of one café: their average, then each friend's rating. Uses ratings the café page already loaded.
+// Friends' ratings of one café: their average, then each friend's rating. Uses ratings the café page already loaded.
 final class FriendRatingsViewController: UIViewController {
     private let shopName: String
     private let ratings: ShopService.FriendsRatings

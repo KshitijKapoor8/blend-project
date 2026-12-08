@@ -7,7 +7,7 @@ final class ShopService {
         var summary = ShopSummary()
         var photos: [CafePhoto] = []
         var entries: [Entry] = []
-        /// Older ratings that aren't in the shop's totals yet.
+        // Older ratings that aren't in the shop's totals yet.
         var uncounted = ShopSummary()
 
         struct Entry {
@@ -19,7 +19,7 @@ final class ShopService {
     private let db = Firestore.firestore()
     private let friends = FriendsService()
 
-    /// Everyone's totals for the shop, or an empty summary if nobody has rated it.
+    // Everyone's totals for the shop, or an empty summary if nobody has rated it.
     func summary(for shopId: String) async throws -> ShopSummary {
         let snapshot = try await db.collection("shops").document(shopId).getDocument(source: .server)
         guard let data = snapshot.data() else { return ShopSummary() }
@@ -30,8 +30,8 @@ final class ShopService {
         )
     }
 
-    /// Totals for a handful of shops at once, for Discover. Uses the local cache when it can;
-    /// a shop that can't be read is left out rather than failing the rest.
+    // Totals for a handful of shops at once, for Discover. Uses the local cache when it can;
+    // a shop that can't be read is left out rather than failing the rest.
     func summaries(for shopIds: [String]) async -> [String: ShopSummary] {
         let db = self.db
         return await withTaskGroup(of: (String, ShopSummary?).self) { group in
@@ -50,7 +50,7 @@ final class ShopService {
         }
     }
 
-    /// Totals and photos from accepted friends only, from one read of their ratings of this shop.
+    // Totals and photos from accepted friends only, from one read of their ratings of this shop.
     func friendsRatings(for shopId: String, user: String) async throws -> FriendsRatings {
         do {
             return try await friendsRatings(for: shopId, of: friends.acceptedFriends(for: user))
@@ -94,8 +94,8 @@ final class ShopService {
 
     private static var adding: Set<String> = []
 
-    /// Ratings saved before totals existed are added once. Each person can only add their own.
-    /// Returns true if the totals changed.
+    // Ratings saved before totals existed are added once. Each person can only add their own.
+    // Returns true if the totals changed.
     @discardableResult
     func addOlderRating(id: String, data: [String: Any], user: String) async -> Bool {
         guard data["inSummary"] as? Bool != true, data["userId"] as? String == user,
@@ -115,13 +115,13 @@ final class ShopService {
         }
     }
 
-    /// The rules require matching totals whenever a counted rating changes.
+    // The rules require matching totals whenever a counted rating changes.
     static func add(_ change: ShopSummary.Change, for shopId: String, to batch: WriteBatch) {
         guard !change.isEmpty else { return }
         batch.setData(increments(for: change), forDocument: Firestore.firestore().collection("shops").document(shopId), merge: true)
     }
 
-    /// Read before any writes in the transaction so retries preserve all community contributions.
+    // Read before any writes in the transaction so retries preserve all community contributions.
     static func add(_ change: ShopSummary.Change, for shopId: String, to transaction: Transaction) throws {
         guard !change.isEmpty else { return }
         let reference = Firestore.firestore().collection("shops").document(shopId)
@@ -143,7 +143,7 @@ final class ShopService {
                 "sums": categories(change.sums), "counts": categories(change.counts)]
     }
 
-    /// A rating's category scores if it's included in its shop's totals.
+    // A rating's category scores if it's included in its shop's totals.
     static func countedRatings(in data: [String: Any]?) -> [String: Int]? {
         guard let data, data["inSummary"] as? Bool == true else { return nil }
         return data["ratings"] as? [String: Int] ?? [:]

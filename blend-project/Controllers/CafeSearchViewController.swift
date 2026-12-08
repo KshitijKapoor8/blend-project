@@ -3,8 +3,8 @@ import UIKit
 import FirebaseAuth
 import FirebaseFirestore
 
-/// Every café in the chosen area as a list or map, with search and the rating filter.
-/// Opened from Discover's search bar and "See all".
+// Every café in the chosen area as a list or map, with search and the rating filter.
+// Opened from Discover's search bar and "See all".
 final class CafeSearchViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate {
     private let focusSearch: Bool
     private let startOnMap: Bool
@@ -40,7 +40,7 @@ final class CafeSearchViewController: UIViewController, UITableViewDataSource, U
     private var pager: CafePager?
     private var isLoadingMore = false
     private var loadMoreFailed = false
-    /// One swipe loads at most one page.
+    // One swipe loads at most one page.
     private var canLoadFromSwipe = false
     private let listMoreButton = UIButton(type: .system)
     private let mapMoreButton = UIButton(type: .system)
@@ -50,7 +50,7 @@ final class CafeSearchViewController: UIViewController, UITableViewDataSource, U
     private var profileRadiusMiles: Double?
 
     private let everywhereButton = UIButton(type: .system)
-    /// Results of a search beyond the chosen radius. Nil while showing nearby cafés.
+    // Results of a search beyond the chosen radius. Nil while showing nearby cafés.
     private var everywhere: [NearbyCafe]?
     private var everywhereTask: Task<Void, Never>?
     private let everywhereService = CafeSearchService()
@@ -359,7 +359,7 @@ final class CafeSearchViewController: UIViewController, UITableViewDataSource, U
         locationButton.accessibilityLabel = "Location: \(title)"
     }
 
-    /// Status text shown before the user has picked a location.
+    // Status text shown before the user has picked a location.
     private func showNoAreaState() {
         if let radius = profileRadiusMiles {
             statusLabel.text = "Choose a location to discover coffee shops within \(radius.formatted()) miles."
@@ -387,7 +387,7 @@ final class CafeSearchViewController: UIViewController, UITableViewDataSource, U
         if everywhere != nil { map.frame(visibleCafes) } else { map.recenter(animated: false) }
     }
 
-    /// Looks past the chosen radius, in any city or state.
+    // Looks past the chosen radius, in any city or state.
     @objc private func searchEverywhere() {
         let text = query
         guard !text.isEmpty else { return }
@@ -408,7 +408,7 @@ final class CafeSearchViewController: UIViewController, UITableViewDataSource, U
         }
     }
 
-    /// Goes back to cafés near the chosen location.
+    // Goes back to cafés near the chosen location.
     private func leaveEverywhere() {
         everywhereTask?.cancel()
         everywhereService.cancel()

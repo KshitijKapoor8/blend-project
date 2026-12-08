@@ -17,10 +17,10 @@ final class FeedCommentsViewController: UIViewController, UITableViewDataSource,
     private var loading = false
     private var posting = false
     private var loaded = false
-    /// Set when opened from a Feed post: the page then shows the whole post above its comments.
+    // Set when opened from a Feed post: the page then shows the whole post above its comments.
     private let postHeader: FeedPostHeader?
 
-    /// Opens a Feed post: its ratings, likes, and comments. `onLike` toggles the viewer's like.
+    // Opens a Feed post: its ratings, likes, and comments. `onLike` toggles the viewer's like.
     convenience init(post: FeedItem, viewer: String, names: [String: String], onLike: @escaping () -> Void) {
         self.init(ratingID: post.rating.id, ownerID: post.rating.userId, viewer: viewer, names: names,
                   header: FeedPostHeader(item: post))
@@ -98,10 +98,10 @@ final class FeedCommentsViewController: UIViewController, UITableViewDataSource,
         reload()
     }
 
-    /// With a post, section 0 is the post itself and section 1 the comments; otherwise just comments.
+    // With a post, section 0 is the post itself and section 1 the comments; otherwise just comments.
     private var commentSection: Int { postHeader == nil ? 0 : 1 }
 
-    /// Shows the post's current likes. Called again when the Feed finishes a like or unlike.
+    // Shows the post's current likes. Called again when the Feed finishes a like or unlike.
     func updateLike(_ rating: FeedRating, pending: Bool) {
         postHeader?.setLike(liked: rating.likedBy.contains(viewer), count: rating.likeCount,
                             enabled: !pending && currentUserID() == viewer)

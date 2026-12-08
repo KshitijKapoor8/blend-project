@@ -1,6 +1,6 @@
 import UIKit
 
-/// Shares an in-memory image cache across rating photos and profile avatars.
+// Shares an in-memory image cache across rating photos and profile avatars.
 final class FeedImageLoader {
     static let shared = FeedImageLoader()
     private let cache = NSCache<NSURL, UIImage>()
@@ -14,7 +14,7 @@ final class FeedImageLoader {
     }
 }
 
-/// Shared card chrome: rounded card inset inside a clear cell.
+// Shared card chrome: rounded card inset inside a clear cell.
 class FeedCardCell: UITableViewCell {
     let card = UIView()
     let avatar = FeedAvatarView()
@@ -64,7 +64,7 @@ class FeedCardCell: UITableViewCell {
 
     func configureAvatar(_ profile: FriendProfile) { avatar.show(profile) }
 
-    /// Pins a view inside the card with 16pt padding.
+    // Pins a view inside the card with 16pt padding.
     func fill(with content: UIView) {
         content.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(content)
@@ -76,7 +76,7 @@ class FeedCardCell: UITableViewCell {
         ])
     }
 
-    /// "**Name** middle **Shop**" with the names in bold.
+    // "**Name** middle **Shop**" with the names in bold.
     static func headline(_ name: String, _ middle: String, _ shop: String) -> NSAttributedString {
         let regular = UIFont.preferredFont(forTextStyle: .body)
         let text = NSMutableAttributedString(string: name, attributes: [.font: regular.bold])
@@ -86,7 +86,7 @@ class FeedCardCell: UITableViewCell {
     }
 }
 
-/// Full card for a rating with a comment or photo.
+// Full card for a rating with a comment or photo.
 final class FeedReviewCell: FeedCardCell {
     static let identifier = "FeedReview"
 
@@ -98,7 +98,7 @@ final class FeedReviewCell: FeedCardCell {
     private let replies = UIButton(type: .system)
     private var photoTask: Task<Void, Never>?
 
-    /// Called when the heart is tapped.
+    // Called when the heart is tapped.
     var onLike: (() -> Void)?
     var onComment: (() -> Void)?
 
@@ -233,7 +233,7 @@ final class FeedReviewCell: FeedCardCell {
     }
 }
 
-/// Compact card for a revisit: "is back at", with a small box saying which visit it was.
+// Compact card for a revisit: "is back at", with a small box saying which visit it was.
 final class FeedActivityCell: FeedCardCell {
     static let identifier = "FeedActivity"
 

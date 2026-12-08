@@ -1,8 +1,8 @@
 import MapKit
 import UIKit
 
-/// A street-level picture of a café from Apple's Look Around, where Apple has imagery.
-/// Discover asks only for the few cards on screen, and each café is fetched at most once per launch.
+// A street-level picture of a café from Apple's Look Around, where Apple has imagery.
+// Discover asks only for the few cards on screen, and each café is fetched at most once per launch.
 @MainActor
 final class CafeSnapshotLoader {
     static let shared = CafeSnapshotLoader()

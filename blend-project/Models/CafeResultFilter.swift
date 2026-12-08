@@ -22,7 +22,7 @@ enum CafeVisitFilter: CaseIterable {
     }
 }
 
-/// Shared with saved rating IDs so map and list use the same café identity.
+// Shared with saved rating IDs so map and list use the same café identity.
 enum CafeIdentity {
     static func shopID(for item: MKMapItem) -> String {
         let raw: String

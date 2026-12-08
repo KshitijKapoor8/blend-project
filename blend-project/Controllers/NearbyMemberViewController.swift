@@ -18,7 +18,7 @@ protocol NearbyMemberProviding {
     func request(viewer: String, memberID: String) async throws
 }
 
-/// Reads public leaderboard data and connection status only. No private profile or rating queries.
+// Reads public leaderboard data and connection status only. No private profile or rating queries.
 @MainActor
 final class NearbyMemberService: NearbyMemberProviding {
     private let db = Firestore.firestore()
@@ -51,7 +51,7 @@ final class NearbyMemberService: NearbyMemberProviding {
 
 private enum NearbyMemberError: Error { case unavailable }
 
-/// A limited public profile; accepted friendships unlock the existing full friend profile.
+// A limited public profile; accepted friendships unlock the existing full friend profile.
 final class NearbyMemberViewController: UIViewController {
     private let memberID: String
     private let service: NearbyMemberProviding

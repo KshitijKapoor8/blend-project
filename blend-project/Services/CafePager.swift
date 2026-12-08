@@ -1,19 +1,19 @@
 import MapKit
 
-/// Loads cafés a page at a time, working outward from the center, so requests
-/// are only made for the cafés someone scrolls to.
+// Loads cafés a page at a time, working outward from the center, so requests
+// are only made for the cafés someone scrolls to.
 @MainActor
 final class CafePager {
     private let area: CafeSearchArea
     private let service: CafeSearchService
     private var found: [MKMapItem] = []
     private var pending: [CafeSearchTile]?
-    /// How far out Apple's nearby request has already covered.
+    // How far out Apple's nearby request has already covered.
     private var closestReach = 0.0
     private let pageSize = 25
-    /// Apple allows about 50 requests a minute, so one page uses only a few.
+    // Apple allows about 50 requests a minute, so one page uses only a few.
     private let requestsPerPage = 12
-    /// Apple returns at most 25 text results; a piece this full probably has more.
+    // Apple returns at most 25 text results; a piece this full probably has more.
     private let fullCount = 20
 
     init(area: CafeSearchArea, service: CafeSearchService) {
@@ -23,7 +23,7 @@ final class CafePager {
 
     var hasMore: Bool { pending?.isEmpty == false }
 
-    /// Nearest first. Cafés past the closest unsearched piece wait, so later pages add to the end.
+    // Nearest first. Cafés past the closest unsearched piece wait, so later pages add to the end.
     var cafes: [NearbyCafe] {
         let all = NearbyCafe.filtered(found, in: area)
         guard hasMore, let next = pending?.map({ $0.distance(from: area) }).min() else { return all }
@@ -35,7 +35,7 @@ final class CafePager {
         tile.farthestDistance(from: area) <= closestReach
     }
 
-    /// On failure, everything loaded so far is kept and the same pieces are tried again next time.
+    // On failure, everything loaded so far is kept and the same pieces are tried again next time.
     func loadMore() async throws {
         if pending == nil {
             let whole = CafeSearchTile.covering(area)

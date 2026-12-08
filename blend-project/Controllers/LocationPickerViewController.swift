@@ -88,7 +88,7 @@ final class LocationPickerViewController: UIViewController, UITableViewDataSourc
         searchButton.setTitle("Find location", for: .normal)
     }
 
-    /// Loads the radius saved in the user's profile, falling back to the default.
+    // Loads the radius saved in the user's profile, falling back to the default.
     private func loadProfileRadius(completion: @escaping (Double) -> Void) {
         guard let uid = Auth.auth().currentUser?.uid else {
             completion(defaultRadiusMiles)

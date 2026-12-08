@@ -2,7 +2,7 @@ import FirebaseAuth
 import UIKit
 
 final class MainTabBarController: UITabBarController {
-    /// Open friend management without changing the selected tab or its navigation stack.
+    // Open friend management without changing the selected tab or its navigation stack.
     func openFriends() {
         guard presentedViewController == nil else { return }
         let friends = FriendsViewController()
@@ -31,8 +31,8 @@ final class MainTabBarController: UITabBarController {
 
     private var checkedPreferences = false
 
-    /// A new tab bar is made on every sign-up and login. Ask for coffee preferences then,
-    /// until they're saved; "Skip for now" only skips this session.
+    // A new tab bar is made on every sign-up and login. Ask for coffee preferences then,
+    // until they're saved; "Skip for now" only skips this session.
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         guard !checkedPreferences, let uid = Auth.auth().currentUser?.uid else { return }

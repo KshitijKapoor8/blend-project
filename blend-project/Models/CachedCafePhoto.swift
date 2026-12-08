@@ -1,6 +1,6 @@
 import UIKit
 
-/// No network fallback: only show an image already downloaded by existing app flows.
+// No network fallback: only show an image already downloaded by existing app flows.
 enum CachedCafePhoto {
     static func image(for value: String?, cache: URLCache = .shared) -> UIImage? {
         guard let value, let url = URL(string: value), url.scheme == "https",

@@ -1,7 +1,7 @@
 import FirebaseAuth
 import UIKit
 
-/// An accepted friend's profile: photo, bio, taste averages, ratings, and an Unfriend button.
+// An accepted friend's profile: photo, bio, taste averages, ratings, and an Unfriend button.
 final class FriendProfileViewController: UIViewController {
     private let connection: FriendConnection
     private let friend: FriendProfile
@@ -33,8 +33,6 @@ final class FriendProfileViewController: UIViewController {
         buildLayout()
         reload()
     }
-
-    // MARK: - Layout
 
     private func buildLayout() {
         let back = UIButton(type: .system)
@@ -116,8 +114,6 @@ final class FriendProfileViewController: UIViewController {
         ])
     }
 
-    // MARK: - Loading
-
     @objc private func reload() {
         guard !loading else { return }
         guard Auth.auth().currentUser != nil else {
@@ -183,8 +179,6 @@ final class FriendProfileViewController: UIViewController {
         for rating in ratings { ratingsList.addArrangedSubview(ratingCard(rating)) }
     }
 
-    // MARK: - Unfriend
-
     @objc private func confirmUnfriend() {
         let alert = UIAlertController(title: "Unfriend \(friend.name)?",
                                       message: "You won't see each other's profiles or ratings anymore.",
@@ -212,8 +206,6 @@ final class FriendProfileViewController: UIViewController {
             }
         }
     }
-
-    // MARK: - Pieces
 
     private func tasteRow(_ name: String, _ value: Double) -> UIView {
         let title = label(name, style: .subheadline)

@@ -1,6 +1,6 @@
 import UIKit
 
-/// A sideways-scrolling row of café photos. Only photos on screen are downloaded. Hidden when empty.
+// A sideways-scrolling row of café photos. Only photos on screen are downloaded. Hidden when empty.
 final class CafePhotoStrip: UICollectionView, UICollectionViewDataSource {
     private var photos: [CafePhoto] = []
 

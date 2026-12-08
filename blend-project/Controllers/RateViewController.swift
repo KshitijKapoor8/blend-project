@@ -11,7 +11,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
     @IBOutlet var ratingLabels: [UILabel]!
     @IBOutlet weak var titleLabel: UILabel!
     @IBOutlet weak var scoreLabel: UILabel!
-    /// Kept so the storyboard connection survives. It is hidden and replaced by `photoStrip`, which shows up to 3 photos.
+    // Kept so the storyboard connection survives. It is hidden and replaced by `photoStrip`, which shows up to 3 photos.
     @IBOutlet weak var photoImageView: UIImageView!
     @IBOutlet weak var commentTextView: UITextView!
 
@@ -19,7 +19,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
     var shopId = ""
     var shopName = ""
     var shopCoordinate: CLLocationCoordinate2D?
-    /// Opened from "I'm back": the revisit switch starts on.
+    // Opened from "I'm back": the revisit switch starts on.
     var startsAsRevisit = false
 
     // Firestore keys for each category, indexed by tag.
@@ -29,22 +29,20 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
     private let storage = Storage.storage()
     private var loadedRatingUserID: String?
     private var isLoadingRating = false
-    /// Shown only once an earlier rating of this shop has loaded.
+    // Shown only once an earlier rating of this shop has loaded.
     private let revisitRow = UIStackView()
     private let revisitSwitch = UISwitch()
-
-    // MARK: Photos
 
     private static let maxPhotos = 3
     private static let thumbnailSize: CGFloat = 84
 
-    /// A photo already saved on the rating (remote URL) or one just picked (not uploaded yet).
+    // A photo already saved on the rating (remote URL) or one just picked (not uploaded yet).
     private enum PhotoItem {
         case remote(String)
         case local(UIImage)
     }
     private var photoItems: [PhotoItem] = []
-    /// The photo URLs stored on the rating when it was loaded, used to tell whether photos changed.
+    // The photo URLs stored on the rating when it was loaded, used to tell whether photos changed.
     private var originalPhotoURLs: [String] = []
     private let photoStrip = UIStackView()
     private var remoteImageCache: [String: UIImage] = [:]
@@ -63,7 +61,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
         loadExistingRating()
     }
 
-    /// Replaces the single photo preview with a row of up to 3 thumbnails, each with a remove button.
+    // Replaces the single photo preview with a row of up to 3 thumbnails, each with a remove button.
     private func setupPhotoStrip() {
         photoStrip.axis = .horizontal
         photoStrip.spacing = 8
@@ -165,7 +163,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
         renderPhotos()
     }
 
-    /// "Mark as a revisit" switch, placed above the comment field.
+    // "Mark as a revisit" switch, placed above the comment field.
     private func addRevisitRow() {
         let title = UILabel()
         title.text = "Mark as a revisit"
@@ -431,7 +429,7 @@ class RateViewController: UIViewController, PHPickerViewControllerDelegate {
         }
     }
 
-    /// - Parameter photoURLs: The full list of photos for this rating, or nil to leave the saved photos as they are.
+    // - Parameter photoURLs: The full list of photos for this rating, or nil to leave the saved photos as they are.
     private func saveRating(_ ratingRef: DocumentReference, uid: String, photoURLs: [String]?, completion: @escaping (Error?) -> Void) {
         var categories: [String: Int] = [:]
         for ratingView in ratingViews where categoryKeys.indices.contains(ratingView.tag) {

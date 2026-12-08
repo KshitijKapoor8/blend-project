@@ -1,7 +1,7 @@
 import UIKit
 
 extension UIViewController {
-    /// A short message that appears near the bottom of the screen and fades away.
+    // A short message that appears near the bottom of the screen and fades away.
     func showToast(_ message: String) {
         let toast = PaddedLabel()
         toast.horizontalPadding = 18

@@ -2,12 +2,12 @@ import UIKit
 import FirebaseAuth
 import FirebaseFirestore
 
-/// A read-only view of a rating already loaded by Profile or a friend's profile.
-/// Your own rating can be edited from here; the page refreshes when you come back.
+// A read-only view of a rating already loaded by Profile or a friend's profile.
+// Your own rating can be edited from here; the page refreshes when you come back.
 final class SavedRatingViewController: UIViewController {
     private var rating: [String: Any]
     private let ratingID: String?
-    /// The friend who wrote it; nil for the signed-in user's own rating.
+    // The friend who wrote it; nil for the signed-in user's own rating.
     private let author: String?
     private let stack = UIStackView()
     private var reloadOnAppear = false
@@ -21,7 +21,7 @@ final class SavedRatingViewController: UIViewController {
 
     required init?(coder: NSCoder) { fatalError("Use init(rating:updatedAt:)") }
 
-    /// Opened from your own Profile rather than a friend's. Edit and comments re-check the signed-in user.
+    // Opened from your own Profile rather than a friend's. Edit and comments re-check the signed-in user.
     private var isOwn: Bool { author == nil }
 
     override func viewDidLoad() {
@@ -117,7 +117,7 @@ final class SavedRatingViewController: UIViewController {
         stack.setCustomSpacing(20, after: titleBlock)
     }
 
-    /// The overall score, large, with a row of stars.
+    // The overall score, large, with a row of stars.
     private func scoreCard(owner: String) -> UIView {
         let value = BlendScore.savedRatingScore(rating)
         let number = label(value.map { String(format: "%.1f", $0) } ?? "–",
@@ -148,7 +148,7 @@ final class SavedRatingViewController: UIViewController {
         return box
     }
 
-    /// One row per category: name on the left, stars and score on the right.
+    // One row per category: name on the left, stars and score on the right.
     private func categoriesCard() -> UIView {
         let rows = UIStackView()
         rows.axis = .vertical
@@ -208,8 +208,6 @@ final class SavedRatingViewController: UIViewController {
         }
         return image
     }
-
-    // MARK: - Building blocks
 
     private func card(title: String, content: UIView) -> UIView {
         let heading = label(title, font: .systemFont(ofSize: 15, weight: .semibold), color: .blendMuted)
@@ -275,8 +273,6 @@ final class SavedRatingViewController: UIViewController {
         label.textColor = color
         return label
     }
-
-    // MARK: - Actions
 
     @objc private func editRating() {
         guard isOwn, rating["userId"] as? String == Auth.auth().currentUser?.uid else { return }

@@ -1,7 +1,7 @@
 import MapKit
 import UIKit
 
-/// Discover › Picked for your taste › See all: the scored nearby cafés, best match first.
+// Discover › Picked for your taste › See all: the scored nearby cafés, best match first.
 final class TastePicksViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
     private let picks: [TastePick]
     var onSelect: ((NearbyCafe) -> Void)?

@@ -1,6 +1,6 @@
 import UIKit
 
-/// The top of a post's page: who posted, the photo, every category rating, the review, and the like button.
+// The top of a post's page: who posted, the photo, every category rating, the review, and the like button.
 final class FeedPostHeader: UIView {
     private let avatar = FeedAvatarView()
     private let headline = UILabel()

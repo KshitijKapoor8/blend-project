@@ -21,13 +21,13 @@ struct NearbyCafe {
     let mapItem: MKMapItem
     let distanceMeters: Double
 
-    /// Nil when no location has been chosen to measure from.
+    // Nil when no location has been chosen to measure from.
     var distanceText: String? {
         guard distanceMeters.isFinite else { return nil }
         return String(format: "%.1f mi", distanceMeters / 1_609.344)
     }
 
-    /// Nearest first, without duplicates and with no distance limit.
+    // Nearest first, without duplicates and with no distance limit.
     static func sorted(_ items: [MKMapItem], from origin: CLLocationCoordinate2D?) -> [NearbyCafe] {
         var seen = Set<String>()
         let cafes = items.filter {
@@ -36,7 +36,7 @@ struct NearbyCafe {
         return origin == nil ? cafes : cafes.sorted { $0.distanceMeters < $1.distanceMeters }
     }
 
-    /// MapKit's search region is a hint, so enforce the circular radius ourselves.
+    // MapKit's search region is a hint, so enforce the circular radius ourselves.
     static func filtered(_ items: [MKMapItem], in area: CafeSearchArea) -> [NearbyCafe] {
         let origin = CLLocation(latitude: area.coordinate.latitude, longitude: area.coordinate.longitude)
         var seen = Set<String>()

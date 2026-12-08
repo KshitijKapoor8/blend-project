@@ -12,7 +12,7 @@ final class FeedViewController: UIViewController, UITableViewDataSource, UITable
     private var errorMessage: String?
     private var loadRequest = UUID()
     private var likesInFlight: [String: UUID] = [:]
-    /// The post page that's open, kept in step with likes made on it or in the Feed.
+    // The post page that's open, kept in step with likes made on it or in the Feed.
     private weak var postPage: FeedCommentsViewController?
     private var openPostID: String?
 
@@ -168,7 +168,7 @@ final class FeedViewController: UIViewController, UITableViewDataSource, UITable
         }
     }
 
-    /// The post's page: every category rating, likes, and comments. Tapping a post or its Comment button opens it.
+    // The post's page: every category rating, likes, and comments. Tapping a post or its Comment button opens it.
     private func openPost(_ item: FeedItem) {
         guard let user, Auth.auth().currentUser?.uid == user, presentedViewController == nil else { return }
         var names: [String: String] = [:]
@@ -193,7 +193,7 @@ final class FeedViewController: UIViewController, UITableViewDataSource, UITable
         openPost(items[indexPath.row])
     }
 
-    /// Updates one post right away, without waiting for Firestore.
+    // Updates one post right away, without waiting for Firestore.
     private func setLiked(_ liked: Bool, ratingId: String, user: String) {
         guard self.user == user, Auth.auth().currentUser?.uid == user,
               let index = items.firstIndex(where: { $0.rating.id == ratingId }) else { return }

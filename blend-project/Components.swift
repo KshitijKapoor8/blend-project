@@ -7,7 +7,7 @@
 
 import UIKit
 
-/// Text field with inner padding and an optional SF Symbol on the left.
+// Text field with inner padding and an optional SF Symbol on the left.
 class PaddedTextField: UITextField {
     @IBInspectable var leftSymbol: String? {
         didSet { configureLeftSymbol() }
@@ -50,7 +50,7 @@ class PaddedTextField: UITextField {
     }
 }
 
-/// Label with padding, used for chips/tags.
+// Label with padding, used for chips/tags.
 class PaddedLabel: UILabel {
     @IBInspectable var horizontalPadding: CGFloat = 8
     @IBInspectable var verticalPadding: CGFloat = 4
@@ -69,7 +69,7 @@ class PaddedLabel: UILabel {
     }
 }
 
-/// Circular initials avatar.
+// Circular initials avatar.
 class AvatarLabel: UILabel {
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -78,7 +78,7 @@ class AvatarLabel: UILabel {
     }
 }
 
-/// Row of five tappable stars.
+// Row of five tappable stars.
 class StarRatingView: UIView {
     @IBInspectable var rating: Int = 0 {
         didSet { updateStars() }
@@ -135,7 +135,7 @@ class StarRatingView: UIView {
     }
 }
 
-/// Two overlapping circles (the Blend logo / taste-match diagram).
+// Two overlapping circles (the Blend logo / taste-match diagram).
 class VennView: UIView {
     @IBInspectable var leftColor: UIColor = .blendMocha { didSet { setNeedsDisplay() } }
     @IBInspectable var rightColor: UIColor = .blendLatte { didSet { setNeedsDisplay() } }
@@ -177,7 +177,7 @@ class VennView: UIView {
     }
 }
 
-/// Navigation controller with a hidden bar that keeps the swipe-back gesture.
+// Navigation controller with a hidden bar that keeps the swipe-back gesture.
 class BlendNavigationController: UINavigationController, UIGestureRecognizerDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()

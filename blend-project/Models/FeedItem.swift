@@ -1,6 +1,6 @@
 import Foundation
 
-/// A friend's rating document, as stored in the `ratings` collection.
+// A friend's rating document, as stored in the `ratings` collection.
 struct FeedRating {
     let id: String
     let userId: String
@@ -12,14 +12,14 @@ struct FeedRating {
     var likedBy: [String]
     let createdAt: Date
     let updatedAt: Date
-    /// The last thing done was a revisit. First ratings, edits and older ratings are false.
+    // The last thing done was a revisit. First ratings, edits and older ratings are false.
     var isRevisit = false
     var visitCount: Int = 1
-    /// When it was last posted to the Feed (first rating or revisit). Edits don't change it.
+    // When it was last posted to the Feed (first rating or revisit). Edits don't change it.
     var postedAt: Date? = nil
 
     var likeCount: Int { Set(likedBy).count }
-    /// The fields the full review page shows. Blank categories are left out.
+    // The fields the full review page shows. Blank categories are left out.
     var reviewData: [String: Any] {
         var data: [String: Any] = ["shopName": shopName, "score": score, "comment": comment,
                                    "ratings": categories.filter { $0.value > 0 }]
@@ -28,30 +28,29 @@ struct FeedRating {
     }
 }
 
-/// One entry in the feed.
+// One entry in the feed.
 struct FeedItem {
     enum Kind: Equatable {
-        /// A rating (first rating or edit): always a full card, "rated".
+        // A rating (first rating or edit): always a full card, "rated".
         case review
-        /// A revisit: always a compact "is back at" card, even with a comment or photo.
+        // A revisit: always a compact "is back at" card, even with a comment or photo.
         case revisit
     }
 
     var rating: FeedRating
     var author: FriendProfile
     var kind: Kind
-    /// Written by the signed-in user.
+    // Written by the signed-in user.
     var isOwn = false
 
     var displayName: String { isOwn ? "You" : author.name }
 
-    /// Feed order and age: when it was posted, so editing a rating doesn't move it to the top.
+    // Feed order and age: when it was posted, so editing a rating doesn't move it to the top.
     var date: Date { rating.postedAt ?? rating.updatedAt }
-
 
     static let categoryOrder = ["product", "vibe", "service", "seating", "location"]
 
-    /// The three highest-scored categories, for the chips under a review.
+    // The three highest-scored categories, for the chips under a review.
     var topCategories: [(name: String, value: Int)] {
         rating.categories
             .filter { $0.value > 0 }
@@ -65,7 +64,7 @@ struct FeedItem {
             .map { (name: $0.key.capitalized, value: $0.value) }
     }
 
-    /// Builds the feed from friends' ratings, newest first.
+    // Builds the feed from friends' ratings, newest first.
     static func build(from ratings: [FeedRating], authors: [String: FriendProfile], user: String? = nil, limit: Int = 50) -> [FeedItem] {
         ratings.compactMap { rating -> FeedItem? in
             guard let author = authors[rating.userId] else { return nil }
@@ -77,7 +76,7 @@ struct FeedItem {
         .map { $0 }
     }
 
-    /// Shorted version of ages
+    // Shorted version of ages
     static func shortAge(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
         let seconds = max(0, now.timeIntervalSince(date))
         switch seconds {
@@ -99,7 +98,7 @@ extension FriendProfile {
     }
 }
 
-/// A rating document identifies one user/shop pair; names can repeat across locations.
+// A rating document identifies one user/shop pair; names can repeat across locations.
 enum LeaderboardCounts {
     static func distinctShops(_ ratings: [FeedRating]) -> Int {
         Set(ratings.map(\.id)).count

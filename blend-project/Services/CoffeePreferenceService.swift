@@ -43,6 +43,6 @@ final class CoffeePreferenceService: CoffeePreferenceProviding {
 }
 
 extension Notification.Name {
-    /// Posted after the signed-in user saves or resets their coffee preferences.
+    // Posted after the signed-in user saves or resets their coffee preferences.
     static let coffeePreferencesChanged = Notification.Name("coffeePreferencesChanged")
 }

@@ -7,7 +7,7 @@ final class FeedService {
     private let db = Firestore.firestore()
     private let friends = FriendsService()
 
-    /// The user's own ratings and their accepted friends', newest first.
+    // The user's own ratings and their accepted friends', newest first.
     func items(for user: String) async throws -> [FeedItem] {
         let connections = try await friends.connectionsForUser(user).filter { $0.status == .accepted }
         var authors: [String: FriendProfile] = [:]
@@ -55,7 +55,7 @@ final class FeedService {
         return items
     }
 
-    /// Adds or removes the user from a friend's rating likes. Doesn't change updatedAt, so the post keeps its place.
+    // Adds or removes the user from a friend's rating likes. Doesn't change updatedAt, so the post keeps its place.
     func setLiked(_ liked: Bool, ratingId: String, user: String) async throws {
         guard Auth.auth().currentUser?.uid == user else { throw FriendsError.discoveryUnavailable }
         try await db.collection("ratings").document(ratingId).updateData([
@@ -63,7 +63,7 @@ final class FeedService {
         ])
     }
 
-    /// One friend's ratings, newest first.
+    // One friend's ratings, newest first.
     func ratings(by friend: String) async throws -> [FeedRating] {
         let snapshot = try await db.collection("ratings")
             .whereField("userId", isEqualTo: friend)

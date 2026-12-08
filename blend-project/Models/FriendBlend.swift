@@ -29,7 +29,7 @@ struct FriendBlend {
     var yourCustomPriorities = false
     var friendCustomPriorities = false
 
-    /// The viewer sees shared cafés and cafés rated only by their friend.
+    // The viewer sees shared cafés and cafés rated only by their friend.
     var recommendationsForYou: [BlendSpot] { spots.filter { !$0.friendScoreEstimated } }
 
     static func build(yours: [BlendCafeRating], friends: [BlendCafeRating],
@@ -145,7 +145,7 @@ struct FriendBlend {
     }
 }
 
-/// Validated coordinates used only for local, straight-line distance calculations.
+// Validated coordinates used only for local, straight-line distance calculations.
 struct BlendCoordinate: Equatable {
     let latitude: Double
     let longitude: Double
@@ -167,7 +167,7 @@ struct BlendCoordinate: Equatable {
         return BlendCoordinate(latitude: area?["latitude"] as? Double, longitude: area?["longitude"] as? Double)
     }
 
-    /// Nearby participation is optional. Don't reuse old or implausibly future-dated shared locations.
+    // Nearby participation is optional. Don't reuse old or implausibly future-dated shared locations.
     static func recentShared(latitude: Double?, longitude: Double?, updatedAt: Date?, now: Date = Date()) -> BlendCoordinate? {
         guard let updatedAt, now.timeIntervalSince(updatedAt) <= 24 * 60 * 60,
               updatedAt.timeIntervalSince(now) <= 5 * 60 else { return nil }

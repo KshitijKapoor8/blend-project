@@ -1,6 +1,6 @@
 import UIKit
 
-/// One of your ratings on your profile. Shows your photo if you added one, and the category bars if not.
+// One of your ratings on your profile. Shows your photo if you added one, and the category bars if not.
 final class ProfileRatingCell: UICollectionViewCell {
     static let size = CGSize(width: 250, height: 276)
 

@@ -1,6 +1,6 @@
 import Foundation
 
-/// A photo someone attached to their rating of a café.
+// A photo someone attached to their rating of a café.
 struct CafePhoto: Equatable {
     let url: URL
     let date: Date

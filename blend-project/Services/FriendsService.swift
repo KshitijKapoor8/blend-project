@@ -45,7 +45,7 @@ final class FriendsService {
         return links
     }
 
-    /// Friends, remembered for five minutes so opening several cafés doesn't reload the list each time.
+    // Friends, remembered for five minutes so opening several cafés doesn't reload the list each time.
     func acceptedFriends(for user: String) async throws -> [FriendProfile] {
         if let saved = Self.remembered, saved.user == user, Date().timeIntervalSince(saved.date) < 300 {
             return saved.friends
@@ -55,15 +55,15 @@ final class FriendsService {
 
     static func forgetFriends() { remembered = nil }
 
-    /// The part of a friend's profile they share with friends. Nil if they haven't published it yet.
+    // The part of a friend's profile they share with friends. Nil if they haven't published it yet.
     func sharedProfile(of friend: String) async throws -> (bio: String, photoURL: URL?)? {
         guard let data = try await sharedProfiles.document(friend).getDocument(source: .server).data() else { return nil }
         let photo = (data["photoURL"] as? String).flatMap(URL.init(string:))
         return (data["bio"] as? String ?? "", photo)
     }
 
-    /// Copies the user's bio and photo to where friends can read them. `users` stays private because it
-    /// also holds email, phone and location. Failures are ignored; this runs again at the next launch.
+    // Copies the user's bio and photo to where friends can read them. `users` stays private because it
+    // also holds email, phone and location. Failures are ignored; this runs again at the next launch.
     func publishSharedProfile(for user: String) {
         Task {
             guard let data = try? await db.collection("users").document(user).getDocument(source: .server).data() else { return }
@@ -96,7 +96,7 @@ final class FriendsService {
         return (data["name"] as? String ?? "", data["username"] as? String ?? "")
     }
 
-    /// Completes legacy profiles without replacing unrelated profile fields.
+    // Completes legacy profiles without replacing unrelated profile fields.
     func completeDiscoveryProfile(name: String, username: String, for user: String) async throws {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let username = username.trimmingCharacters(in: .whitespacesAndNewlines)

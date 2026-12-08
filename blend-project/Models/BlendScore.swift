@@ -1,6 +1,6 @@
 import Foundation
 
-/// A category-weighted score on the original 0...5 rating scale.
+// A category-weighted score on the original 0...5 rating scale.
 enum BlendScore {
     static let categoryKeys = ["product", "vibe", "service", "seating", "location"]
 
@@ -13,15 +13,15 @@ enum BlendScore {
         "location": 0.10
     ]
 
-    /// Star controls use zero for a blank category. Exclude blanks from café scores.
+    // Star controls use zero for a blank category. Exclude blanks from café scores.
     static func starAverage(ratings: [String: Double]) -> Double? {
         let known = ratings.filter { categoryKeys.contains($0.key) }
         guard known.values.allSatisfy({ $0.isFinite && (0...5).contains($0) }) else { return nil }
         return weightedAverage(ratings: known.filter { $0.value > 0 })
     }
 
-    /// Recalculate older saved scores for display without rewriting their Firestore documents.
-    /// Ratings without category data retain their stored overall score.
+    // Recalculate older saved scores for display without rewriting their Firestore documents.
+    // Ratings without category data retain their stored overall score.
     static func savedRatingScore(_ data: [String: Any]) -> Double? {
         if let stars = data["ratings"] as? [String: Int],
            categoryKeys.contains(where: { stars[$0] != nil }),
@@ -33,9 +33,9 @@ enum BlendScore {
         return stored
     }
 
-    /// Normalizes positive weights across categories with available ratings.
-    /// Missing categories are excluded; an explicit zero is a valid rating.
-    /// Invalid input and a zero total weight produce no score.
+    // Normalizes positive weights across categories with available ratings.
+    // Missing categories are excluded; an explicit zero is a valid rating.
+    // Invalid input and a zero total weight produce no score.
     static func weightedAverage(
         ratings: [String: Double],
         weights: [String: Double] = defaultWeights

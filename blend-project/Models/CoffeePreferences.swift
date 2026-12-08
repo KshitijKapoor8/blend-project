@@ -1,6 +1,6 @@
 import Foundation
 
-/// Percentage shares for Blend fit, separate from café review stars.
+// Percentage shares for Blend fit, separate from café review stars.
 struct CoffeePreferences: Equatable {
     let percentages: [String: Int]
     private let legacyWeights: [String: Double]?
@@ -14,7 +14,7 @@ struct CoffeePreferences: Equatable {
         legacyWeights = nil
     }
 
-    /// Older 1–5 surveys keep their exact scoring until the user edits and saves them.
+    // Older 1–5 surveys keep their exact scoring until the user edits and saves them.
     init?(importance: [String: Int]) {
         guard Set(importance.keys) == Set(BlendScore.categoryKeys),
               importance.values.allSatisfy({ (1...5).contains($0) }) else { return nil }
@@ -36,7 +36,7 @@ struct CoffeePreferences: Equatable {
         return CoffeePreferences(percentages: result) ?? self
     }
 
-    /// Allocate whole 5% units proportionally, keeping at least one unit per category.
+    // Allocate whole 5% units proportionally, keeping at least one unit per category.
     private static func allocate(keys: [String], totalUnits: Int, weights: [String: Double]) -> [String: Int] {
         let sum = keys.reduce(0.0) { $0 + (weights[$1] ?? 0) }
         let desired = Dictionary(uniqueKeysWithValues: keys.map { ($0, (weights[$0] ?? 0) / sum * Double(totalUnits)) })

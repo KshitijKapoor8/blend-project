@@ -8,8 +8,8 @@ final class CafeSearchService {
         searches = []
     }
 
-    /// One search box for both: cafés whose name matches the text, then cafés near it as a place.
-    /// "Blue Bottle" finds the chain; "Austin, TX" or "78701" finds cafés there.
+    // One search box for both: cafés whose name matches the text, then cafés near it as a place.
+    // "Blue Bottle" finds the chain; "Austin, TX" or "78701" finds cafés there.
     func cafes(matching text: String, origin: CLLocationCoordinate2D?) async throws -> [NearbyCafe] {
         cancel()
         async let named = namedCafes(text, origin: origin)
@@ -30,7 +30,7 @@ final class CafeSearchService {
         return found.filter { seen.insert(CafeIdentity.shopID(for: $0.mapItem)).inserted }
     }
 
-    /// Cafes anywhere whose name matches, such as "Stumptown" or "Blue Bottle New York".
+    // Cafes anywhere whose name matches, such as "Stumptown" or "Blue Bottle New York".
     private func namedCafes(_ name: String, origin: CLLocationCoordinate2D?) async throws -> [NearbyCafe] {
         // The second wording finds cafes when the text is also a place name, like "Denver".
         let tasks = [name, name + " coffee"].map { text in
@@ -46,7 +46,7 @@ final class CafeSearchService {
         return NearbyCafe.sorted(found.filter { $0.pointOfInterestCategory == .cafe }, from: origin)
     }
 
-    /// Cafes closest to an address, city, or ZIP code anywhere.
+    // Cafes closest to an address, city, or ZIP code anywhere.
     private func cafesNear(_ address: String, origin: CLLocationCoordinate2D?) async throws
         -> [NearbyCafe]
     {

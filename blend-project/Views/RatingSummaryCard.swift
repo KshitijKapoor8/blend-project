@@ -1,6 +1,6 @@
 import UIKit
 
-/// A card with a heading, a line or two of text, and a bar for each rating category.
+// A card with a heading, a line or two of text, and a bar for each rating category.
 final class RatingSummaryCard: UIView {
     let overall = UILabel()
     let detail = UILabel()
@@ -9,7 +9,7 @@ final class RatingSummaryCard: UIView {
     private let categories = UIStackView()
     private let toggle = UIButton(type: .system)
 
-    /// A collapsible card starts small, with the categories behind "View details".
+    // A collapsible card starts small, with the categories behind "View details".
     init(title: String, collapsible: Bool = false) {
         super.init(frame: .zero)
         backgroundColor = .blendCard
@@ -93,7 +93,7 @@ final class RatingSummaryCard: UIView {
             withConfiguration: UIImage.SymbolConfiguration(textStyle: .footnote))
     }
 
-    /// Averages for a group of people. Hidden when nobody has rated.
+    // Averages for a group of people. Hidden when nobody has rated.
     func show(_ summary: ShopSummary, person: String, people: String) {
         guard summary.count > 0, let score = summary.weightedScore else {
             isHidden = true
@@ -107,7 +107,7 @@ final class RatingSummaryCard: UIView {
         isHidden = false
     }
 
-    /// Text in place of averages.
+    // Text in place of averages.
     func showNotice(_ text: String) {
         overall.text = text
         detail.isHidden = true
@@ -115,7 +115,7 @@ final class RatingSummaryCard: UIView {
         isHidden = false
     }
 
-    /// One person's own stars.
+    // One person's own stars.
     func showStars(_ stars: [String: Int]) {
         func rated(_ key: String) -> Int? { stars[key].flatMap { (0...5).contains($0) ? $0 : nil } }
         setCategories { rated($0).map(String.init) } progress: { rated($0).map(Double.init) }

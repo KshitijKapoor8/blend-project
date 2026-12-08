@@ -1,8 +1,8 @@
 import FirebaseFirestore
 
-/// Unique usernames, one `usernames/{lowercased username}` document per account.
+// Unique usernames, one `usernames/{lowercased username}` document per account.
 enum UsernameRegistry {
-    /// Letters, numbers and underscores; also valid as a Firestore document ID.
+    // Letters, numbers and underscores; also valid as a Firestore document ID.
     static func key(for username: String) -> String? {
         let key = username.lowercased()
         guard (1...30).contains(key.count),
@@ -14,7 +14,7 @@ enum UsernameRegistry {
         Firestore.firestore().collection("usernames").document(key)
     }
 
-    /// Accounts created before the registry existed: claim their username on login. Failures are ignored.
+    // Accounts created before the registry existed: claim their username on login. Failures are ignored.
     static func registerExisting(uid: String) {
         let db = Firestore.firestore()
         db.collection("users").document(uid).getDocument { snapshot, _ in

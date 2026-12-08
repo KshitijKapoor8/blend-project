@@ -5,8 +5,6 @@ import FirebaseAuth
 import FirebaseFirestore
 import CoreLocation
 
-// MARK: - Theme (reuses the app's existing UIColors)
-
 private enum Theme {
     static let background = Color(uiColor: .blendCream)
     static let card       = Color(uiColor: .blendCard)
@@ -16,8 +14,6 @@ private enum Theme {
     static let tan        = Color(uiColor: .blendLatte)
     static let softGray   = Color(red: 0.890, green: 0.867, blue: 0.827)
 }
-
-// MARK: - Models
 
 enum LeaderboardScope: String, CaseIterable, Identifiable {
     case friends
@@ -53,8 +49,6 @@ enum LeaderboardError: Error {
     case participationRequired
 }
 
-// MARK: - Service
-
 protocol LeaderboardService {
     func fetchLeaderboard(scope: LeaderboardScope) async throws -> [LeaderboardEntry]
     func nearbyParticipation() async throws -> Bool
@@ -66,8 +60,8 @@ extension LeaderboardService {
     func setNearbyParticipation(_ enabled: Bool) async throws { throw LeaderboardError.participationRequired }
 }
 
-/// Builds the board from the data the app already has:
-/// accepted friends (FriendsService) and each person's ratings (FeedService).
+// Builds the board from the data the app already has:
+// accepted friends (FriendsService) and each person's ratings (FeedService).
 struct FriendsLeaderboardService: LeaderboardService {
     private let friends = FriendsService()
     private let feed = FeedService()
@@ -132,10 +126,8 @@ struct FriendsLeaderboardService: LeaderboardService {
     }
 }
 
-// MARK: - Nearby participation
-
-/// Only members who explicitly join publish a coarse search coordinate.
-/// No saved address, place name, area key, email, or GPS location is published.
+// Only members who explicitly join publish a coarse search coordinate.
+// No saved address, place name, area key, email, or GPS location is published.
 enum NearbyProfilePublisher {
     static func savedArea() -> (lat: Double, lng: Double, miles: Double)? {
         guard let saved = UserDefaults.standard.dictionary(forKey: "discoverSearchArea"),
@@ -215,8 +207,6 @@ extension FriendsLeaderboardService {
         return entries
     }
 }
-
-// MARK: - View Model
 
 @MainActor
 final class LeaderboardViewModel: ObservableObject {
@@ -315,8 +305,6 @@ final class LeaderboardViewModel: ObservableObject {
     }
 
 }
-
-// MARK: - Main View
 
 struct LeaderboardView: View {
     @StateObject private var viewModel: LeaderboardViewModel
@@ -451,8 +439,6 @@ struct LeaderboardView: View {
     }
 }
 
-// MARK: - Scope Picker
-
 private struct ScopePicker: View {
     @Binding var selection: LeaderboardScope
 
@@ -482,8 +468,6 @@ private struct ScopePicker: View {
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.line, lineWidth: 1))
     }
 }
-
-// MARK: - Row
 
 private struct LeaderboardRow: View {
     let rank: Int
@@ -526,8 +510,6 @@ private struct LeaderboardRow: View {
     }
 }
 
-// MARK: - Avatar (initials, like the mockup)
-
 private struct AvatarView: View {
     let entry: LeaderboardEntry
     let size: CGFloat
@@ -550,8 +532,6 @@ private struct AvatarView: View {
             )
     }
 }
-
-// MARK: - UIKit hosting (use from MainTabBarController)
 
 extension LeaderboardView {
     static func makeTab(service: LeaderboardService = FriendsLeaderboardService()) -> UIViewController {
@@ -581,8 +561,6 @@ extension LeaderboardView {
         return navigation
     }
 }
-
-// MARK: - Preview
 
 #if DEBUG
 private struct MockLeaderboardService: LeaderboardService {

@@ -20,8 +20,6 @@ extension UIColor {
     static let blendPlaceholder = UIColor(named: "Placeholder")!
 }
 
-// MARK: - Storyboard-inspectable styling
-
 extension UIView {
     @IBInspectable var cornerRadius: CGFloat {
         get { layer.cornerRadius }
@@ -41,8 +39,6 @@ extension UIView {
         set { layer.borderColor = newValue?.cgColor }
     }
 }
-
-// MARK: - Navigation
 
 extension UIViewController {
     @IBAction func backTapped(_ sender: Any) {

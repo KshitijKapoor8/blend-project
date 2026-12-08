@@ -1,11 +1,11 @@
 import FirebaseFirestore
 
-/// "Log visit": adds a visit to a rating you've already made and posts it to friends' Feed
-/// as a small "is back at" card with the visit number. Your stars, comment and photo don't change.
+// "Log visit": adds a visit to a rating you've already made and posts it to friends' Feed
+// as a small "is back at" card with the visit number. Your stars, comment and photo don't change.
 enum VisitLogService {
     enum Failure: Error { case notRated }
 
-    /// Returns the new visit count. Throws `Failure.notRated` if there's no rating to add the visit to.
+    // Returns the new visit count. Throws `Failure.notRated` if there's no rating to add the visit to.
     @MainActor
     static func log(ratingID: String) async throws -> Int {
         let db = Firestore.firestore()

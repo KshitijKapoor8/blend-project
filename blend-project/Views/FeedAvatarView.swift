@@ -1,6 +1,6 @@
 import UIKit
 
-/// One circular profile-photo implementation for feed cards and their post pages.
+// One circular profile-photo implementation for feed cards and their post pages.
 final class FeedAvatarView: AvatarLabel {
     private let photo = UIImageView()
     private var task: Task<Void, Never>?

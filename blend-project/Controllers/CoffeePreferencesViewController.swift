@@ -15,7 +15,7 @@ final class CoffeePreferencesViewController: UIViewController {
     private var percentages = CoffeePreferences.initial.percentages
     private let totalLabel = UILabel()
     private var stepButtons: [UIButton] = []
-    /// Shown right after sign-up or login when no preferences are saved yet.
+    // Shown right after sign-up or login when no preferences are saved yet.
     private let isOnboarding: Bool
 
     init(service: CoffeePreferenceProviding? = nil, onboarding: Bool = false,
@@ -243,7 +243,7 @@ final class CoffeePreferencesViewController: UIViewController {
         close()
     }
 
-    /// Pushed from Settings or Blend: go back. Presented as the first-run survey: dismiss.
+    // Pushed from Settings or Blend: go back. Presented as the first-run survey: dismiss.
     private func close() {
         if navigationController?.viewControllers.first === self, presentingViewController != nil {
             dismiss(animated: true)
@@ -281,7 +281,7 @@ final class CoffeePreferencesViewController: UIViewController {
     }
 }
 
-/// VoiceOver moves one 5% survey step instead of rounding away a fractional increment.
+// VoiceOver moves one 5% survey step instead of rounding away a fractional increment.
 private final class ImportanceSlider: UISlider {
     override func accessibilityIncrement() {
         value = min(maximumValue, value + 5)

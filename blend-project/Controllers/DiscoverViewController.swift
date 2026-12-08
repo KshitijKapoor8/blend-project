@@ -3,11 +3,11 @@ import FirebaseFirestore
 import MapKit
 import UIKit
 
-/// Discover home: one café picked for your coffee preferences and a few of the closest cafés.
-/// It looks only at the nearest handful of cafés (one Apple Maps request, a few rating totals),
-/// so it opens quickly. The search bar and "See all" open the full list and map.
+// Discover home: one café picked for your coffee preferences and a few of the closest cafés.
+// It looks only at the nearest handful of cafés (one Apple Maps request, a few rating totals),
+// so it opens quickly. The search bar and "See all" open the full list and map.
 final class DiscoverViewController: UIViewController {
-    /// How many of the closest cafés are scored for the pick, and how many are listed under Near you.
+    // How many of the closest cafés are scored for the pick, and how many are listed under Near you.
     static let scoredCount = 10
     static let nearCount = 3
 
@@ -154,8 +154,6 @@ final class DiscoverViewController: UIViewController {
         }
     }
 
-    // MARK: - Loading
-
     @objc private func preferencesChanged() { rerank() }
 
     private func loadCafes() {
@@ -197,7 +195,7 @@ final class DiscoverViewController: UIViewController {
         }
     }
 
-    /// Scores the loaded cafés again with your latest preferences and ratings. No café search.
+    // Scores the loaded cafés again with your latest preferences and ratings. No café search.
     private func rerank() {
         let id = requestID
         Task { [weak self] in
@@ -222,7 +220,7 @@ final class DiscoverViewController: UIViewController {
         }
     }
 
-    /// Cafés you've rated, from ratings already on this device.
+    // Cafés you've rated, from ratings already on this device.
     private func ratedShopIDs(_ uid: String) async -> Set<String> {
         guard let snapshot = try? await db.collection("ratings").whereField("userId", isEqualTo: uid)
             .getDocuments(source: .cache) else { return [] }
@@ -230,8 +228,6 @@ final class DiscoverViewController: UIViewController {
             $0.data()["userId"] as? String == uid ? $0.data()["shopId"] as? String : nil
         })
     }
-
-    // MARK: - Rendering
 
     private func render() {
         pickContainer.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -475,7 +471,7 @@ final class DiscoverViewController: UIViewController {
         return label
     }
 
-    /// The street (or city) shown beside the distance.
+    // The street (or city) shown beside the distance.
     private func place(of cafe: NearbyCafe) -> String? {
         let street = cafe.mapItem.address?.shortAddress?.split(separator: ",").first.map(String.init)
         return street ?? cafe.mapItem.addressRepresentations?.cityName
@@ -496,8 +492,6 @@ final class DiscoverViewController: UIViewController {
         ]))
         locationButton.accessibilityLabel = "Location: \(title)"
     }
-
-    // MARK: - Navigation
 
     @objc private func editLocation() {
         let picker = LocationPickerViewController(area: area)
@@ -522,7 +516,7 @@ final class DiscoverViewController: UIViewController {
     }
 }
 
-/// A bordered card that highlights while pressed and runs an action on tap.
+// A bordered card that highlights while pressed and runs an action on tap.
 final class TapCard: UIControl {
     private let action: () -> Void
 

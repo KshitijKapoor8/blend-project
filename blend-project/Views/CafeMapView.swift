@@ -32,8 +32,8 @@ final class CafeMapView: MKMapView, MKMapViewDelegate {
         addZoomControls()
     }
 
-    /// On-map + / − buttons, since iOS maps have no built-in zoom control and
-    /// pinching isn't always practical (Simulator, one-handed use, accessibility).
+    // On-map + / − buttons, since iOS maps have no built-in zoom control and
+    // pinching isn't always practical (Simulator, one-handed use, accessibility).
     private func addZoomControls() {
         let zoomIn = zoomButton(symbol: "plus", label: "Zoom in", action: #selector(zoomInTapped))
         let zoomOut = zoomButton(symbol: "minus", label: "Zoom out", action: #selector(zoomOutTapped))
@@ -95,7 +95,7 @@ final class CafeMapView: MKMapView, MKMapViewDelegate {
                           animated: animated)
     }
 
-    /// Frames these cafés, wherever they are.
+    // Frames these cafés, wherever they are.
     func frame(_ cafes: [NearbyCafe]) {
         guard bounds.width > 48, bounds.height > 48, !cafes.isEmpty else { return }
         let rect = cafes.reduce(MKMapRect.null) {

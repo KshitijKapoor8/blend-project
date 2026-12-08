@@ -1,13 +1,13 @@
 import Foundation
 
-/// A nearby café scored for one person: everyone's category averages weighed by that person's
-/// coffee preferences (Settings › Coffee preferences, or the default weights).
+// A nearby café scored for one person: everyone's category averages weighed by that person's
+// coffee preferences (Settings › Coffee preferences, or the default weights).
 struct TastePick {
     let cafe: NearbyCafe
     let shopID: String
-    /// 0...5, after pulling thinly rated cafés toward an average café.
+    // 0...5, after pulling thinly rated cafés toward an average café.
     let fit: Double
-    /// Category that contributes most to this person's fit, for "because you value …".
+    // Category that contributes most to this person's fit, for "because you value …".
     let reasonKey: String?
     let ratingCount: Int
     let ratedByYou: Bool
@@ -16,13 +16,13 @@ struct TastePick {
 }
 
 enum TastePicker {
-    /// What an unknown café is assumed to score, and how many ratings that assumption is worth.
-    /// One glowing review shouldn't outrank a café many people rate highly.
+    // What an unknown café is assumed to score, and how many ratings that assumption is worth.
+    // One glowing review shouldn't outrank a café many people rate highly.
     static let priorScore = 3.5
     static let priorWeight = 2.0
 
-    /// Best match first. Cafés you haven't rated come before ones you have, since a pick
-    /// should be somewhere new; equal fits go to the closer café.
+    // Best match first. Cafés you haven't rated come before ones you have, since a pick
+    // should be somewhere new; equal fits go to the closer café.
     static func rank(_ cafes: [NearbyCafe], shopID: (NearbyCafe) -> String,
                      summaries: [String: ShopSummary], weights: [String: Double],
                      ratedByYou: Set<String> = []) -> [TastePick] {
@@ -47,8 +47,8 @@ enum TastePicker {
         }
     }
 
-    /// The category you weigh most among those this café does well (4+ stars);
-    /// failing that, the one adding most to your score.
+    // The category you weigh most among those this café does well (4+ stars);
+    // failing that, the one adding most to your score.
     static func reason(averages: [String: Double], weights: [String: Double]) -> String? {
         func contribution(_ key: String) -> Double { (weights[key] ?? 0) * (averages[key] ?? 0) }
         let strong = BlendScore.categoryKeys.filter { (averages[$0] ?? 0) >= 4 }
